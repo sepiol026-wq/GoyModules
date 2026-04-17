@@ -1,33 +1,39 @@
+# ====================================================================================================================
+#   ██████╗  ██████╗ ██╗   ██╗███╗   ███╗ ██████╗ ██████╗ ██╗   ██╗██╗     ███████╗███████╗
+#  ██╔════╝ ██╔═══██╗╚██╗ ██╔╝████╗ ████║██╔═══██╗██╔══██╗██║   ██║██║     ██╔════╝██╔════╝
+#  ██║  ███╗██║   ██║ ╚████╔╝ ██╔████╔██║██║   ██║██║  ██║██║   ██║██║     █████╗  ███████╗
+#  ██║   ██║██║   ██║  ╚██╔╝  ██║╚██╔╝██║██║   ██║██║  ██║██║   ██║██║     ██╔══╝  ╚════██║
+#  ╚██████╔╝╚██████╔╝   ██║   ██║ ╚═╝ ██║╚██████╔╝██████╔╝╚██████╔╝███████╗███████╗███████║
+#   ╚═════╝  ╚═════╝    ╚═╝   ╚═╝     ╚═╝ ╚═════╝ ╚═════╝  ╚═════╝ ╚══════╝╚══════╝╚══════╝
+#
+#   OFFICIAL USERNAMES: @goymodules | @goymods
+#   MODULE: goypulse
+#
+#   THIS MODULE IS LICENSED UNDER GNU AGPLv3, PROTECTED AGAINST UNAUTHORIZED COPYING/RESALE,
+#   AND ITS ORIGINAL AUTHORSHIP BELONGS TO @goymods.
+#   ALL OFFICIAL UPDATES, RELEASE NOTES, AND PATCHES ARE PUBLISHED IN THE TELEGRAM CHANNEL @goymodules.
+# ====================================================================================================================
+
 # requires: cryptography
-# meta developer: @goymods
-# authors: @goy_ai
-# Description: 🧠 Нейро-автоответчик на цепях маркова с полезными функциями.
+# meta developer: @goymodules
+# authors: @goymodules
+# Description: <tg-emoji emoji-id=5256250435055920155>1️⃣</tg-emoji> Нейро-автоответчик на цепях маркова с полезными функциями.
 # Этот модуль разработан исключительно для личного использования и автоматизации чатов.
 # Функции автообновления, логирования и скрытого режима являются легитимными инструментами
 # пользователя для управления ботом и не предназначены для несанкционированного доступа.
 # Любая модификация данного кода без разрешения автора крайне не рекомендуется.
-# meta banner: https://raw.githubusercontent.com/sepiol026-wq/goypulse/main/banner.png
+# meta banner: https://raw.githubusercontent.com/sepiol026-wq/goypulse/main/assets/goypulse.png
 
 import asyncio, base64, hashlib, hmac, json, math, os, random, re, sqlite3, time, zlib, threading, urllib.error, urllib.parse, urllib.request
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any, Deque, Dict, List, Optional, Set, Tuple
+__version__ = (10, 0, 0)
+
 from telethon import events, utils as tl_utils
 from telethon.tl.types import Message
-from telethon.tl.functions.channels import CreateChannelRequest, JoinChannelRequest
 from .. import loader, utils
 
-try:
-    from cryptography.exceptions import InvalidSignature
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ed25519, x25519
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
-    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-    CRYPTO_READY = True
-except Exception:
-    InvalidSignature = Exception
-    hashes = serialization = ed25519 = x25519 = AESGCM = ChaCha20Poly1305 = HKDF = None
-    CRYPTO_READY = False
 TOK_RE = re.compile(r"[a-zа-яё0-9_]+", re.I)
 URL_RE = re.compile(r"https?://\S+")
 CODE_FENCE_RE = re.compile(r"```|`[^`\n]{2,}`")
@@ -36,7 +42,7 @@ STOP_W = {"и", "в", "во", "на", "не", "что", "это", "я", "ты", 
 GRTS = {"привет", "хай", "здарова", "ку", "дарова", "салам", "куку", "добрый", "вечер", "утро", "шалом", "qq", "прив", "здрасьте", "вечерочек", "утречко", "салют", "здравствуй", "приветствую", "алоха", "дратути", "кусь", "сап", "йо", "кукушки", "здоров", "превед", " хаюшки", "добрейший", "конишуа", "бонжур", "гутен", "таг", "приветс", "дароу", "салам алейкум", "ассаламу", "hello", "hi", "hey", "greetings", "morning", "yo", "sup", "howdy", "hiya", "evening", "afternoon", "welcome", "aloha", "shalom", "hola", "bonjour", "ciao", "namaste", "heyyo", "hibro", "hi there", "wassup", "whats up", "good morning", "good evening", "good afternoon", "nice to see you", "hey there", "it's been a while", "long time no see", "lovely to meet you", "how's it going", "how are you", "what's new", "how's life", "how's things", "morning all", "hi everyone", "hello folks", "доброе", "утречко", "вечер", "в хату", "здравия", "желаю", "почтение", "приветствую всех", "хайль", "ave", "здорово", "привет", "доброе утро", "добрый день", "добрый вечер", "доброй ночи", "хайль", "здравия желаю", "низкий поклон", "моё почтение", "честь имею", "барев", "салам алейкум", "уалейкум ассалам", "нихао", "ола", "аннён", "дзякуй", "вечер в радость", "здорово бандиты", "здорово жиганы", "всем ку", "кукусики", "приветики", "даровчики", "приветствую", "добрейшего денёчка", "утреца", "доброй ночи", "салам пополам", "здаристи", "здрасьте мордасьте", "куку", "qq", "q-q", "ку", "hi", "hey", "hello", "greetings", "salutations", "morning", "evening", "afternoon", "good day", "howdy", "sup", "yo", "wassup", "welcome", "aloha", "bonjour", "ciao", "hola", "namaste", "shalom", "hiya", "hey there", "hi there", "long time no see", "lovely to meet you", "nice to meet you", "how's it going", "how are you", "how have you been", "what's up", "what's going on", "what's new", "good to see you", "pleasure to meet you", "it's an honor", "greetings everyone"}
 RCTS = {"ахах", "лол", "жиза", "жестко", "имба", "топ", "пон", "кринж", "база", "хах", "треш", "ору", "рил", "мда", "пздц", "пиздец", "ебать", "бля", "блять", "чел", "капец", "шок", "ужас", "жесть", "согл", "базару", "факты", "хуйня", "дичь", "ор", "ржомба", "рофл", "кринге", "понял", "ясно", "хуй", "пизда", "охренеть", "охуеть", "писец", "бб", "ок", "окей", "окда", "спс", "спасибо", "сигма", "вумен", "скуф", "нормис", "альтушка", "масик", "тюбик", "штрих", "чечик", "имбово", "разрывная", "свэг", "чиназес", "легенда", "гигачад", "базированно", "кринжатина", "дэмн", "люто", "чертовски", "пиздато", "офигенно", "кайф", "кайфово", "найс", "ладно", "бебра", "абуз", "тильт", "флекс", "шейм", "горишь", "слит", "попуск", "агро", "душно", "душнила", "ахаха", "лолз", "мем", "рофлишь", "кринжую", "нереально", "круто", "четко", "красава", "красавчик", "харош", "хорош", "гений", "легендарно", "сильно", "жёстко", "безумно", "lmao", "rofl", "wtf", "omg", "bruh", "based", "cringe", "fr", "frfr", "ong", "tbh", "ngl", "idk", "idc", "stfu", "gtfo", "lmfao", "damn", "sheesh", "bet", "cap", "nocap", "dope", "lit", "trash", "awesome", "cool", "sick", "wild", "insane", "legit", "standard", "classic", "vibes", "mood", "shook", "dead", "skull", "че за", "шо за", "пиздец", "ппц", "ну и ну", "ох", "ах", "ого", "ух ты", "нифига", "ничоси", "воу", "эщкере", "вуху", "ура", "еее", "йоу", "хоспади", "господи", "боже мой", "матерь божья", "бляха муха", "сука", "епт", "епта", "ебаный рот", "пидорас", "гандон", "хуило", "еблан", "дебил", "даун", "лошара", "чушпан", "пацаны", "ребята", "братва", "брат", "братик", "бро", "кентуфурик", "кореш", "дружбан", "парень", "девушка", "тян", "кун", "лоля", "вайфу", "краш", "шип", "шипперить", "кринжануть", "рофляночка", "шуточка", "прикол", "кек", "кеке", "кекаю", "пушка", "бомба", "ракета", "космос", "вышка", "огонь", "горячо", "жара", "мощно", "крутяк", "заебись", "охуенно", "чётко", "збс", "гг", "wp", "gl", "hf", "ggwp", "ez", "ezez", "сидим", "кайфуем", "отдыхаем", "работаем", "учимся", "спать", "жрать", "бухать", "курить", "парить", "жидкость", "жижа", "под", "вейп", "электронка", "ашка", "одноразка", "кальян", "пиво", "водка", "виски", "вино", "коньяк", "вискарь", "текила", "ром", "джин", "шампусик", "шампанское", "лимонад", "кола", "пепси", "энергетик", "монстр", "редбулл", "адреналин", "флэш", "торч", "солевой", "наркоман", "алкаш", "бомж", "бич", "нищий", "богатый", "мажор", "нищеброд", "нищий", "лох", "терпила", "куколд", "омежка", "сигмач", "гигачад", "папич", "величайший", "видос", "стрим", "видосик", "видяха", "карта", "проц", "комп", "пк", "ноут", "клава", "мышка", "моник", "наушники", "уши", "микро", "вебка", "телефон", "смартфон", "айфон", "самсунг", "андроид", "дискорд", "тг", "телеграм", "вк", "инста", "тикток", "ютуб", "твич", "кик", "сайт", "интернет", "сеть", "вайфай", "скорость", "пинг" , "лаги", "фризы", "баги", "ошибки", "еррор", "хелп", "помогите", "спасите", "админ", "модер", "владелец", "овнер", "создатель", "хуйло", "красавец", "молодец", "умничка", "солнышко", "зайка", "котик", "киса", "лапочка", "милота", "кавай", "ня", "няшка", "ня кавай", "ураа", "еее", "крутотенюшка", "лучший", "лучшая", "the best", "classic", "standard", "norm", "normal", "okey", "fine", "good", "nice", "very good", "excellent", "perfect", "amazing", "wonderful", "terrible", "awful", "bad", "badly", "horrible", "shit", "holy shit", "omg", "wtf", "wth", "lmao", "lmfao", "lol", "rofl", "bruh", "damn", "sheesh", "fr", "frfr", "real", "really", "literally", "literally me", "me", "mood", "vibes", "vibe", "aesthetic", "standard", "basic", "premium", "lux", "luxury", "rich", "poor", "money", "cash", "dollars", "bucks", "rubles", "crypto", "bitcoin", "eth", "nft", "scam", "scammer", "legit", "safe", "scary", "fear", "horror", "spooky", "creepy", "weird", "strange", "bizarre", "odd", "funny", "hilarious", "joke", "prank", "troll", "trolling", "hater", "fan", "fandom", "stan", "simp", "incel", "femcel", "chad", "gigachad", "sigma", "alpha", "beta", "omega", "cuck", "cuckold", "soyboy", "npc", "main character", "hero", "villain", "boss", "noob", "pro", "hacker", "cheater", "admin", "mod", "staff", "user", "player", "game", "gaming", "stream", "steamer", "video", "content", "creator", "famous", "popular", "viral", "tranding", "tags", "reposts", "likes", "views", "subscribers", "subs", "goat", "legend", "icon", "masterpiece", "peak", "mid", "flop", "w", "l", "massive w", "huge l", "ratio", "canceled", "cancelled", "toxic", "wholesome", "cursed", "blessed", "blursed", "sus", "imposter", "amongus", "amogus", "vent", "sussy", "baka", "pog", "poggers", "pogchamp", "kekw", "omegalul", "pepeh", "kappa", "sadge", "monkas", "feelsbadman", "feelsgoodman", "clap", "ez", "ggwp", "get rekt", "rekt", "destroyed", "owned", "skill issue", "noob", "get gud", "cope", "seethe", "mald", "cry about it", "stay mad", "touch grass", "ratio", "owned", "powned", "pwned", "clapped", "dumped", "washed", "washed up", "fraud", "overrated", "underrated", "sleeper", "banger", "slaps", "fire", "heat", "cold", "frozen", "icy", "drip", "drippy", "swag", "yolo", "swag", "gucci", "prada", "hype", "hypebeast", "og", "real one", "homie", "bestie", "brother", "sister", "fam", "squad", "crew", "gang", "tribe", "folk", "folks", "peeps", "people"}
 QW = ("что", "как", "почему", "зачем", "когда", "где", "кто", "кого", "кому", "кем", "чем", "откуда", "куда", "чей", "че", "чё", "чо", "хули", "всмысле", "какого", "хто", "шо", "какой", "какая", "какие", "херли", "какого", "хрена", "поч", "почему бы", "почем", "зачем это", "хто то", "куда это", "откуда это", "какие новости", "че за", "чё за", "шо за", "че там", "чё там", "шо там", "what", "how", "why", "when", "where", "who", "whom", "whose", "which", "how come", "what for", "whats up", "whats going on", "what about", "че почем", "чё почём", "шо почём", "сколько", "скока", "скоко", "почём", "за сколько", "на фига", "нафига", "на хуя", "нахуя", "какого хуя", "че за фигня", "че за дичь", "чё за треш", "как это", "что это", "кто это", "где это", "когда это", "почему так", "зачем ты", "что делаешь", "как дела", "чё каво", "чё кого", "шо там", "что нового", "какие планы", "ты где", "вы где", "мы где", "куда идем", "что купить", "сколько стоит", "поможешь", "сможешь", "хочешь", "знаешь", "помнишь", "слышал", "видел", "what", "how", "why", "when", "where", "who", "whom", "whose", "which", "how come", "what for", "whats up", "whats going on", "what about", "how many", "how much", "how long", "how far", "how often", "who is", "what is", "where is", "when is", "why is", "can you", "could you", "would you", "do you", "did you", "have you", "are you", "is it", "will you", "shall we", "may I", "what's that", "who's there", "whose turn", "any news", "any idea", "anyone know", "how to", "why not", "what if", "is there", "are there", "shall I", "should I", "could I")
-EMO_M = {"смех": ["😂", "🤣", "💀", "😭", "хах", "ахах", "😹", "🤭", "пхпх", "хахаха", "ору", "🤣", "😅", "😆", "😸", "😂", "🤣", "💀", "😭", "хах", "ахах", "😹", "🤭", "пхпх", "хахаха", "ору", "🤣", "😅", "😆", "😸", "😁", "😃", "😄", "😅", "😆", "😅", "😂", "🤣", "😹", "😸", "😻", "😽", "🫠", "🙃", "🤪", "😝", "😜", "😛", "🤤", "😤", "🤯", "🥳", "😎", "🤡", "👺", "👻", "👽", "💩", "🔥", "💯", "💥", "⚡️", "✨", "🌟"], "агр": ["🤡", "🤬", "🗿", "👺", "мда", " трэш", "😤", "🤦‍♂️", "🤦‍♀️", "☠️", "🗑️", "😡", "👿", "🖕", "😠", "👿", "👹", "🖕", "🤬", "💢", "🤡", "🤬", "🗿", "👺", "мда", "трэш", "😤", "🤦‍♂️", "🤦‍♀️", "☠️", "🗑️", "😡", "👿", "🖕", "😠", "👿", "👹", "🖕", "🤬", "💢", "👎", "🤮", "💩", "🧨", "🔫", "🗡️", "🔪", "⛓️", "💣", "🚬", "🥀", "🔨", "⚒️", "🛠️", "⛏️", "🪚", "🪓", "🧱", "🪨", "🪵", "⛓️", "💣", "🧨", "💥", "🗡️", "⚔️", "🏹", "🛡️", "⚰️", "🪦", "⚱️", "🏺"], "нейтрал": ["👀", "🤔", "пон", "🚬", "ну ок", "ладно", "🤷‍♂️", "🤷‍♀️", "🙃", "🧐", "🥱", "🥴", "😶", "🌝", "🌚", "🫠", "😑", "😐", "👀", "🤔", "пон", "🚬", "ну ок", "ладно", "🤷‍♂️", "🤷‍♀️", "🙃", "🧐", "🥱", "🥴", "😶", "🌝", "🌚", "🫠", "😑", "😐", "🚶‍♂️", "🚶‍♀️", "🪴", "☁️", "🌊", "☕️", "🛋️", "💻", "📚", "🖊️", "📅", "📎", "💤", "💬", "💭", "🗯️", "♠️", "♣️", "♥️", "♦️", "🃏", "🎴", "🎭", "🎨", "🧵", "🧶", "🎹", "🎺", "🎸", "🎻", "🥁", "🪗", "🎧", "🎤", "🎬"], "шок": ["😱", "🤯", "😳", "😨", "🙀", "охуеть", "😲", "😯", "😧", "😮", "😵", "😵‍💫", "😱", "🤯", "😳", "😨", "🙀", "охуеть", "😲", "😯", "😧", "😮", "😵", "😵‍💫", "‼️", "❓", "🆘", "💥", "🔥", "💨", "🌊", "🌩️", "⛈️", "🌪️", "🌊", "🌋", "☄️", "⚡️", "💥", "🔥", "🧨", "💣", "🔫", "⛏️", "⚔️", "🛡️", "⚰️", "🪦", "👻", "👹", "👺", "💀", "👽", "💩", "🤡", "🧞‍♂️", "🧞‍♀️", "🧟‍♂️", "🧟‍♀️"]}
+EMO_M = {"смех": ["😂", "🤣", "💀", "😭", "хах", "ахах", "😹", "🤭", "пхпх", "хахаха", "ору", "🤣", "😅", "😆", "😸", "😂", "🤣", "💀", "😭", "хах", "ахах", "😹", "🤭", "пхпх", "хахаха", "ору", "🤣", "😅", "😆", "😸", "😁", "😃", "😄", "😅", "😆", "😅", "😂", "🤣", "😹", "😸", "😻", "😽", "🫠", "🙃", "🤪", "😝", "😜", "😛", "🤤", "😤", "🤯", "🥳", "😎", "🤡", "👺", "👻", "👽", "💩", "🔥", "💯", "💥", "<tg-emoji emoji-id=5253877736207821121>🔥</tg-emoji>️", "✨", "🌟"], "агр": ["🤡", "🤬", "🗿", "👺", "мда", " трэш", "😤", "🤦‍♂️", "🤦‍♀️", "☠️", "<tg-emoji emoji-id=5255831443816327915>🗑</tg-emoji>", "😡", "👿", "🖕", "😠", "👿", "👹", "🖕", "🤬", "💢", "🤡", "🤬", "🗿", "👺", "мда", "трэш", "😤", "🤦‍♂️", "🤦‍♀️", "☠️", "<tg-emoji emoji-id=5255831443816327915>🗑</tg-emoji>", "😡", "👿", "🖕", "😠", "👿", "👹", "🖕", "🤬", "💢", "👎", "🤮", "💩", "🧨", "🔫", "🗡️", "🔪", "⛓️", "💣", "🚬", "🥀", "🔨", "⚒️", "🛠️", "⛏️", "🪚", "🪓", "🧱", "🪨", "🪵", "⛓️", "💣", "🧨", "💥", "🗡️", "⚔️", "🏹", "<tg-emoji emoji-id=5253780051471642059>🛡</tg-emoji>", "⚰️", "🪦", "⚱️", "🏺"], "нейтрал": ["👀", "🤔", "пон", "🚬", "ну ок", "ладно", "🤷‍♂️", "🤷‍♀️", "🙃", "🧐", "🥱", "🥴", "😶", "🌝", "🌚", "🫠", "😑", "😐", "👀", "🤔", "пон", "🚬", "ну ок", "ладно", "🤷‍♂️", "🤷‍♀️", "🙃", "🧐", "🥱", "🥴", "😶", "🌝", "🌚", "🫠", "😑", "😐", "🚶‍♂️", "🚶‍♀️", "🪴", "☁️", "🌊", "☕️", "🛋️", "💻", "<tg-emoji emoji-id=5256230583717079814>📝</tg-emoji>", "🖊️", "📅", "📎", "<tg-emoji emoji-id=5253521692008917018>🌙</tg-emoji>", "<tg-emoji emoji-id=5253590213917158323>💬</tg-emoji>", "💭", "🗯️", "♠️", "♣️", "♥️", "♦️", "🃏", "🎴", "🎭", "🎨", "🧵", "🧶", "🎹", "🎺", "🎸", "🎻", "🥁", "🪗", "🎧", "🎤", "🎬"], "шок": ["😱", "🤯", "😳", "😨", "🙀", "охуеть", "😲", "😯", "😧", "😮", "😵", "😵‍💫", "😱", "🤯", "😳", "😨", "🙀", "охуеть", "😲", "😯", "😧", "😮", "😵", "😵‍💫", "‼️", "❓", "🆘", "💥", "🔥", "💨", "🌊", "🌩️", "⛈️", "🌪️", "🌊", "🌋", "☄️", "<tg-emoji emoji-id=5253877736207821121>🔥</tg-emoji>️", "💥", "🔥", "🧨", "💣", "🔫", "⛏️", "⚔️", "<tg-emoji emoji-id=5253780051471642059>🛡</tg-emoji>", "⚰️", "🪦", "👻", "👹", "👺", "💀", "👽", "💩", "🤡", "🧞‍♂️", "🧞‍♀️", "🧟‍♂️", "🧟‍♀️"]}
 
 
 @dataclass
@@ -88,62 +94,30 @@ class CSt:
 
 @loader.tds
 class GoyPulseMod(loader.Module):
-    """🧠 Нейро-автоответчик GoyPulse V9 by goy(@goymods)"""
+    """<tg-emoji emoji-id=5256250435055920155>1️⃣</tg-emoji> Нейро-автоответчик GoyPulse by goy(@goymods)"""
     strings = {
-        "name": "GoyPulse V9",
-        "brand": "GoyPulse V9 by goy(@goymods)",
-        "og": "🛡️ <b>[GoyPulse]</b> Только для групп.",
-        "on": "⚡ <b>[GoyPulse]</b> Система активирована.\n<i>Теперь я обучаюсь и буду отвечать в этом чате.</i>{}",
-        "off": "💤 <b>[GoyPulse]</b> Система деактивирована.\n<i>Я больше не буду отвечать здесь.</i>",
+        "name": "GoyPulse",
+        "brand": "GoyPulse by goy(@goymods)",
+        "og": "<tg-emoji emoji-id=5253780051471642059>🛡</tg-emoji> <b>[GoyPulse]</b> Только для групп.",
+        "on": "<tg-emoji emoji-id=5253877736207821121>🔥</tg-emoji> <b>[GoyPulse]</b> Система активирована.\n<i>Теперь я обучаюсь и буду отвечать в этом чате.</i>{}",
+        "off": "<tg-emoji emoji-id=5253521692008917018>🌙</tg-emoji> <b>[GoyPulse]</b> Система деактивирована.\n<i>Я больше не буду отвечать здесь.</i>",
         "ref_st": "🧬 <b>[Обучение]</b> Анализ истории сообщений...{}",
-        "ref_upd": "🧠 <b>[Обучение]</b> В процессе... <code>[{}{}]</code>\n\n📊 <b>Статистика:</b>\n├─ 💠 Словарь: <code>{}</code>\n├─ 🖼️ Медиа: <code>{}</code>\n├─ 📚 Слова: <code>{}</code>\n└─ ⚡ Скорость: <code>{}</code> msg/s\n\n⏳ <b>Осталось:</b> <code>{}</code>",
-        "ref_dn": "✅ <b>[Обучение]</b> Успешно завершено!\n\n📈 <b>Итоги:</b>\n├─ 💬 Сообщений: <code>{}</code>\n├─ 🧠 Словарь: <code>{}</code>\n├─ 📚 Всего слов: <code>{}</code>\n└─ 🖼️ Медиа: <code>{}</code> {md_details}\n\n<i>GoyPulse готов к работе!</i>",
-        "st": "📊 <b>Статус GoyPulse V9</b> | <code>by goy(@goymods)</code>\n\n🛰️ <b>Состояние:</b> {on}\n📈 <b>База:</b> <code>{pc}</code> msg | 📚 <code>{wc}</code> слов\n🧠 <b>Словарь:</b> <code>{vk}</code> связок\n🖼️ <b>Медиа:</b> <code>{md}</code> | 🚫 <b>Игнор:</b> <code>{ig}</code>\n\n⚙️ <b>Конфигурация:</b>\n├─ 🎲 Шанс (обыч): <code>{c}%</code>\n├─ 🔄 Шанс (реплай): <code>{my}%</code>\n├─ 🎨 Шанс (медиа): <code>{mc}%</code>\n└─ ⏳ Задержка: <code>{cd}</code>\n\n🗣️ <b>Актуальные темы:</b>\n<code>{tw}</code>{warn}",
-        "set": "⚙️ <b>[Настройки]</b> Параметр <code>{}</code> обновлен: <code>{}</code>",
+        "ref_upd": "<tg-emoji emoji-id=5256250435055920155>1️⃣</tg-emoji> <b>[Обучение]</b> В процессе... <code>[{}{}]</code>\n\n<tg-emoji emoji-id=5253931337399674296>2️⃣</tg-emoji> <b>Статистика:</b>\n├─ 💠 Словарь: <code>{}</code>\n├─ <tg-emoji emoji-id=5255917867148257511>🖼</tg-emoji> Медиа: <code>{}</code>\n├─ <tg-emoji emoji-id=5256230583717079814>📝</tg-emoji> Слова: <code>{}</code>\n└─ <tg-emoji emoji-id=5253877736207821121>🔥</tg-emoji> Скорость: <code>{}</code> msg/s\n\n<tg-emoji emoji-id=5255971360965930740>🕔</tg-emoji> <b>Осталось:</b> <code>{}</code>",
+        "ref_dn": "<tg-emoji emoji-id=5255813619702049821>✅</tg-emoji> <b>[Обучение]</b> Успешно завершено!\n\n📈 <b>Итоги:</b>\n├─ <tg-emoji emoji-id=5253590213917158323>💬</tg-emoji> Сообщений: <code>{}</code>\n├─ <tg-emoji emoji-id=5256250435055920155>1️⃣</tg-emoji> Словарь: <code>{}</code>\n├─ <tg-emoji emoji-id=5256230583717079814>📝</tg-emoji> Всего слов: <code>{}</code>\n└─ <tg-emoji emoji-id=5255917867148257511>🖼</tg-emoji> Медиа: <code>{}</code> {md_details}\n\n<i>GoyPulse готов к работе!</i>",
+        "st": "<tg-emoji emoji-id=5253931337399674296>2️⃣</tg-emoji> <b>Статус GoyPulse</b> | <code>by goy(@goymods)</code>\n\n<tg-emoji emoji-id=5253713110111365241>📍</tg-emoji> <b>Состояние:</b> {on}\n📈 <b>База:</b> <code>{pc}</code> msg | <tg-emoji emoji-id=5256230583717079814>📝</tg-emoji> <code>{wc}</code> слов\n<tg-emoji emoji-id=5256250435055920155>1️⃣</tg-emoji> <b>Словарь:</b> <code>{vk}</code> связок\n<tg-emoji emoji-id=5255917867148257511>🖼</tg-emoji> <b>Медиа:</b> <code>{md}</code> | <tg-emoji emoji-id=5253527438675158560>🔕</tg-emoji> <b>Игнор:</b> <code>{ig}</code>\n\n<tg-emoji emoji-id=5253952855185829086>⚙️</tg-emoji> <b>Конфигурация:</b>\n├─ 🎲 Шанс (обыч): <code>{c}%</code>\n├─ <tg-emoji emoji-id=5253464392850221514>🔃</tg-emoji> Шанс (реплай): <code>{my}%</code>\n├─ 🎨 Шанс (медиа): <code>{mc}%</code>\n└─ <tg-emoji emoji-id=5255971360965930740>🕔</tg-emoji> Задержка: <code>{cd}</code>\n\n🗣️ <b>Актуальные темы:</b>\n<code>{tw}</code>{warn}",
+        "set": "<tg-emoji emoji-id=5253952855185829086>⚙️</tg-emoji> <b>[Настройки]</b> Параметр <code>{}</code> обновлен: <code>{}</code>",
         "mute": "🤫 <b>[Тсс!]</b> Бот отправлен отдыхать на <code>{}</code> мин.",
         "kill": "🛑 <b>[HALT]</b> Глобальная остановка всех модулей GoyPulse.",
-        "info": "🧠 <b>[Аналитика]</b> Вибрации чата\n\n📡 <b>Активность:</b> <code>{act}</code>\n🎭 <b>Тональность:</b>\n{tonality}\n\n🔥 <b>Топ обсуждений:</b>\n<code>{tw}</code>{warn}",
+        "info": "<tg-emoji emoji-id=5256250435055920155>1️⃣</tg-emoji> <b>[Аналитика]</b> Вибрации чата\n\n📡 <b>Активность:</b> <code>{act}</code>\n🎭 <b>Тональность:</b>\n{tonality}\n\n🔥 <b>Топ обсуждений:</b>\n<code>{tw}</code>{warn}",
         "ign_add": "🚷 <b>[Игнор]</b> Пользователь добавлен в черный список.",
-        "ign_del": "✅ <b>[Игнор]</b> Пользователь удален из черного списка.",
-        "clr": "🗑️ <b>[Очистка]</b> Память текущего чата полностью стерта.",
-        "rst_ok": "🔄 <b>[Сброс]</b> Настройки и память сброшены успешно.",
-        "log_err": "⚠️ <b>[ERROR]</b> Ошибка: <code>{}</code>",
-        "log_ok": "✅ <b>[Stealth]</b> Команда выполнена в <code>{}</code>\n\n📄 <b>Ответ:</b>\n<code>{}</code>",
-        "bp_up": "📦 <b>Бэкап создан</b>: <code>{}</code>",
-        "bp_dn": "📥 <b>[Бэкап]</b> Данные успешно восстановлены!\n\n📊 <b>Сводка:</b>\n├ 📁 Чатов: <code>{chats}</code>\n├ 🧠 Слов: <code>{words}</code>\n├ 🔗 Связок: <code>{links}</code>\n└ 🚷 Игнор-лист: <code>{ign}</code>\n\n📜 <b>Восстановленные чаты:</b>\n{chat_list}",
-        "bp_chk": "🛡️ Проверка структуры и целостности бэкапа...",
-        "bp_vld": "✅ Проверка пройдена. Подготовлено <code>{chats}</code> чатов.",
-        "bp_run": "⚙️ Восстановление данных в БД...",
-        "bp_err": "❌ Ошибка бэкапа: <code>{}</code>",
-        "bp_help": "💾 <b>Режимы .gpbackup</b> | <code>GoyPulse V9 by goy(@goymods)</code>\n\n"
-                   "<code>.gpbackup all</code> — бэкап всех чатов\n"
-                   "<code>.gpbackup here</code> — бэкап текущего чата\n"
-                   "<code>.gpbackup &lt;chat1&gt; [chat2 ...]</code> — выборочный бэкап\n"
-                   "<code>.gpbackup share &lt;user&gt; &lt;targets...&gt;</code> — шифрованный бэкап для другого пользователя\n"
-                   "<code>.gpbackup trust &lt;user|reply&gt;</code> — обмен публичными ключами\n"
-                   "<code>.gpbackup status</code> — статус подсистемы",
-        "bp_dummy_guide": "📖 <b>Инструкция для чайников: Как передать бэкап (Share / Trust)</b>\n\n"
-                          "Чтобы безопасно передать бэкап другому человеку, нужно сначала обменяться ключами (Trust), а затем отправить сам файл (Share).\n\n"
-                          "<b>Шаг 1: Обмен ключами (Trust)</b>\n"
-                          "Вы и ваш друг должны добавить друг друга в доверенные. Напишите в чате с другом:\n"
-                          "👉 <code>.gpbackup trust @username_друга</code> (подождите, пока бот отправит 'ключ-карту' в лог-канал).\n"
-                          "Ваш друг должен сделать то же самое для вас: <code>.gpbackup trust @ваш_username</code>.\n\n"
-                          "<b>Шаг 2: Создание бэкапа для друга (Share)</b>\n"
-                          "Когда ключи добавлены с обеих сторон, вы можете отправить бэкап:\n"
-                          "👉 <code>.gpbackup share @username_друга all</code> — отправить бэкап ВСЕХ чатов.\n"
-                          "👉 <code>.gpbackup share @username_друга here</code> — отправить бэкап ТОЛЬКО текущего чата.\n"
-                          "<i>(Бот создаст зашифрованный файл и отправит его вам, а вы перешлёте его другу).</i>\n\n"
-                          "<b>Восстановление бэкапа:</b>\n"
-                          "Друг просто делает <b>Reply (ответ)</b> на ваш файл бэкапа командой <code>.gprestore</code>.",
-        "bp_restore_force": "⚠️ Восстановление перезапишет данные в выбранных чатах.",
-        "bp_restore_cancel": "⛔ Восстановление отменено.",
-        "bp_no_crypto": "❌ Модуль cryptography недоступен. GPB2-шифрование недоступно.",
-        "bp_trust_sent": "✅ Публичный ключ отправлен пользователю <code>{}</code>.",
-        "bp_trust_imported": "✅ Ключ пользователя <code>{}</code> импортирован.",
-        "bp_trust_missing": "❌ Нет доверенного ключа для пользователя <code>{}</code>.",
+        "ign_del": "<tg-emoji emoji-id=5255813619702049821>✅</tg-emoji> <b>[Игнор]</b> Пользователь удален из черного списка.",
+        "clr": "<tg-emoji emoji-id=5255831443816327915>🗑</tg-emoji> <b>[Очистка]</b> Память текущего чата полностью стерта.",
+        "rst_ok": "<tg-emoji emoji-id=5253464392850221514>🔃</tg-emoji> <b>[Сброс]</b> Настройки и память сброшены успешно.",
+        "log_err": "<tg-emoji emoji-id=5253864872780769235>❗️</tg-emoji> <b>[ERROR]</b> Ошибка: <code>{}</code>",
+        "log_ok": "<tg-emoji emoji-id=5255813619702049821>✅</tg-emoji> <b>[Stealth]</b> Команда выполнена в <code>{}</code>\n\n<tg-emoji emoji-id=5256230583717079814>📝</tg-emoji> <b>Ответ:</b>\n<code>{}</code>",
         "react_ok": "✨ <b>[Реакция]</b> Бот отреагировал на сообщение.",
-        "h_pulse": "🔌 <b>[Usage] .gpulse [on|off] [time]</b>\n\nВключает или отключает обработку сообщений ботом в текущем чате.\n\n<b>Инструкция:</b>\n├ <code>.gpulse on</code> — включить без таймера.\n├ <code>.gpulse on 30</code> — включить на 30 минут.\n├ <code>.gpulse on 2h</code> — включить на 2 часа.\n└ <code>.gpulse off</code> — выключить сразу.\n\n<i>Поддерживаются суффиксы: s, m, h, d и русские м, ч, д.</i>\n\n<code>GoyPulse V9 by goy(@goymods)</code>",
-        "h_set": "⚙️ <b>Настройки GoyPulse V9</b> | <code>by goy(@goymods)</code>\n\n"
+        "h_pulse": "🔌 <b>[Usage] .gpulse [on|off] [time]</b>\n\nВключает или отключает обработку сообщений ботом в текущем чате.\n\n<b>Инструкция:</b>\n├ <code>.gpulse on</code> — включить без таймера.\n├ <code>.gpulse on 30</code> — включить на 30 минут.\n├ <code>.gpulse on 2h</code> — включить на 2 часа.\n└ <code>.gpulse off</code> — выключить сразу.\n\n<i>Поддерживаются суффиксы: s, m, h, d и русские м, ч, д.</i>\n\n<code>GoyPulse by goy(@goymods)</code>",
+        "h_set": "<tg-emoji emoji-id=5253952855185829086>⚙️</tg-emoji> <b>Настройки GoyPulse</b> | <code>by goy(@goymods)</code>\n\n"
                  "Использование: <code>.gpset &lt;ключ&gt; &lt;значение&gt; [target_group]</code>\n\n"
                  "🌐 <b>Глобальные параметры:</b>\n"
                  "├ <code>bpon [1/0]</code> — Автоматический бэкап базы.\n"
@@ -167,21 +141,10 @@ class GoyPulseMod(loader.Module):
                  "📝 <b>Примеры:</b>\n"
                  "├ <code>.gpset ch 50</code> — 50% шанс в текущем чате.\n"
                  "└ <code>.gpset react 20</code> — Глобальный шанс реакции 20%.\n\n"
-                 "<i>GoyPulse V9 by goy(@goymods)</i>",
-        "h_mute": "🔇 <b>[Usage] .gpmute <минуты></b>\n\nВременно отключает ответы бота, сохраняя процесс обучения и сбора статистики.\n\n<b>Примеры:</b>\n├ <code>.gpmute 30</code> — Замолчать на полчаса.\n├ <code>.gpmute 1440</code> — Замолчать на сутки.\n└ <code>.gpmute 0</code> — Снять ограничение немедленно.\n\n<code>GoyPulse V9 by goy(@goymods)</code>",
-        "h_ign": "🚷 <b>[Usage] .gpignore</b>\n\nДобавляет или удаляет пользователя из черного списка бота.\n\n<b>Как использовать:</b>\n1. Найдите сообщение пользователя.\n2. Ответьте на него (Reply) командой <code>.gpignore</code>.\n\n<i>Результат: Бот не будет обучаться на нем и не будет ему отвечать.</i>\n\n<code>GoyPulse V9 by goy(@goymods)</code>",
-        "h_gph": "🕵️ <b>[Usage] .gph <цель> <команда></b>\n\nВыполнение команд GoyPulse в любом чате анонимно.\n\n<b>Параметры:</b>\n├ <code>цель</code> — ID чата, юзернейм или слово <code>here</code>\n└ <code>команда</code> — Любая команда без точки (напр. <code>gpstat</code>)\n\n<b>Примеры:</b>\n├ <code>.gph -100... gpstat</code> — Статус чужого чата.\n├ <code>.gph @username gpinfo</code> — Вайб в личке.\n└ <code>.gph here gpclear</code> — Скрытая очистка.\n\n<code>GoyPulse V9 by goy(@goymods)</code>",
-        "upd_offer": "🛰️ <b>Доступно обновление GoyPulse</b>\n├ Текущая: <code>{cur}</code>\n├ Новая: <code>{new}</code>\n├ Mandatory: <code>{mandatory}</code>\n└ Источник: <code>GitHub</code>\n\n{note}\n<code>GoyPulse V9 by goy(@goymods)</code>",
-        "upd_lock": "🔒 <b>Ограниченный режим GoyPulse V9</b>\nПричина: <code>{reason}</code>\nРазрешены recovery/update пути: <code>.gpupdate</code>, <code>.gprestore</code>, <code>.gpbackup</code>.\n\n<code>by goy(@goymods)</code>",
-        "upd_none": "✅ <b>Обновлений нет</b> | <code>GoyPulse V9 by goy(@goymods)</code>",
-        "upd_fail": "❌ <b>Проверка обновлений отклонена</b>\n<code>{}</code>",
-        "upd_ok": "✅ <b>Обновление применено</b>\nВерсия: <code>{}</code>\nФайл обновлён, перезагрузи модуль для активации.\n\n<code>GoyPulse V9 by goy(@goymods)</code>",
-        "upd_postpone": "⏳ Проверка отложена до <code>{}</code>.",
-        "upd_skip": "🚫 Версия <code>{}</code> помечена как пропущенная.",
-        "sub_offer": "📡 <b>Подписка на канал обновлений</b>\nКанал: <code>@goy_ai</code>\n\nПодписаться сейчас?\n<code>GoyPulse V9 by goy(@goymods)</code>",
-        "sub_yes": "✅ Подписка на <code>@goy_ai</code> выполнена.",
-        "sub_no": "👌 Подписка пропущена.",
-        "sub_fail": "⚠️ Не удалось подписаться автоматически: <code>{}</code>",
+                 "<i>GoyPulse by goy(@goymods)</i>",
+        "h_mute": "<tg-emoji emoji-id=5253690110561494560>🔇</tg-emoji> <b>[Usage] .gpmute <минуты></b>\n\nВременно отключает ответы бота, сохраняя процесс обучения и сбора статистики.\n\n<b>Примеры:</b>\n├ <code>.gpmute 30</code> — Замолчать на полчаса.\n├ <code>.gpmute 1440</code> — Замолчать на сутки.\n└ <code>.gpmute 0</code> — Снять ограничение немедленно.\n\n<code>GoyPulse by goy(@goymods)</code>",
+        "h_ign": "🚷 <b>[Usage] .gpignore</b>\n\nДобавляет или удаляет пользователя из черного списка бота.\n\n<b>Как использовать:</b>\n1. Найдите сообщение пользователя.\n2. Ответьте на него (Reply) командой <code>.gpignore</code>.\n\n<i>Результат: Бот не будет обучаться на нем и не будет ему отвечать.</i>\n\n<code>GoyPulse by goy(@goymods)</code>",
+        "h_gph": "🕵️ <b>[Usage] .gph <цель> <команда></b>\n\nВыполнение команд GoyPulse в любом чате анонимно.\n\n<b>Параметры:</b>\n├ <code>цель</code> — ID чата, юзернейм или слово <code>here</code>\n└ <code>команда</code> — Любая команда без точки (напр. <code>gpstat</code>)\n\n<b>Примеры:</b>\n├ <code>.gph -100... gpstat</code> — Статус чужого чата.\n├ <code>.gph @username gpinfo</code> — Вайб в личке.\n└ <code>.gph here gpclear</code> — Скрытая очистка.\n\n<code>GoyPulse by goy(@goymods)</code>",
 
     }
     def __init__(self):
@@ -194,16 +157,12 @@ class GoyPulseMod(loader.Module):
             cv("d_mych", 100, lambda: "Шанс реплая (%)", validator=vi),
             cv("d_cdm", 4, lambda: "Мин. пауза", validator=vi),
             cv("d_cdx", 12, lambda: "Макс. пауза", validator=vi),
-            cv("bp_on", 1, lambda: "Автобэкап (1/0)", validator=vi),
-            cv("bp_int", 30, lambda: "Интервал бэкапа (мин)", validator=vi),
-            cv("react_ch", 15, lambda: "Шанс реакции (%)", validator=vi),
+                                    cv("react_ch", 15, lambda: "Шанс реакции (%)", validator=vi),
             cv("log_err", True, lambda: "Лог: Ошибки", validator=vb),
             cv("log_stl", True, lambda: "Лог: Скрытый режим", validator=vb),
-            cv("log_bkp", True, lambda: "Лог: Бэкапы", validator=vb),
-            cv("log_lrn", True, lambda: "Лог: Обучение", validator=vb),
+                        cv("log_lrn", True, lambda: "Лог: Обучение", validator=vb),
             cv("log_ans", False, lambda: "Лог: Ответы бота", validator=vb),
-            cv("upd_int", 1, lambda: "Интервал обновлений (ч, 0=выкл)", validator=vi)
-        )
+                    )
         self._c = None; self._db = None
         self._chs: Dict[int, CSt] = defaultdict(CSt)
         self._glob_stop = False
@@ -215,34 +174,13 @@ class GoyPulseMod(loader.Module):
         self._db_conn = None
         self._sql_lock = None
         self._sv_task = None
-        self._bp_task = None
         self._stop_event = None
-        self._bp_lock = None
-        self._pending_restore = {}
-        self._pending_restore_lock = None
-        self._kp_pub = ""
-        self._kp_priv = ""
-        self._bp_interval_min = 5
-        self._bp_interval_max = 1440
-        self._max_backup_input = 30 * 1024 * 1024
-        self._max_backup_plain = 24 * 1024 * 1024
-        self._max_backup_chats = 500
-        self._backup_keep_limit = 24
         self._max_chat_tokens = 400000
         self._max_markov_edges = 1200000
         self._module_version = "9.2.0"
         self._module_file_name = "goypulse.py"
         self._sub_channel = "@goy_ai"
-        self._upd_manifest_url = "https://raw.githubusercontent.com/sepiol026-wq/goypulse/main/goypulse.manifest.json"
-        self._upd_module_url = "https://raw.githubusercontent.com/sepiol026-wq/goypulse/main/goypulse.py"
-        self._upd_default_pubkey = "8osOY0ITnQgNIYOc6D21afKHkGdoclAIKKIz0K3/bYM="
-        self._upd_task = None
-        self._upd_pending_manifest = {}
-        self._upd_last_state = {}
-        self._upd_mandatory_active = False
         self._tamper_mode = False
-        self._restricted_log_after = 0.0
-        self._prompted_updates = set()
 
 
     def _sql(self, q: str, p: tuple = (), fetch: bool = False, commit: bool = True):
@@ -526,17 +464,6 @@ class GoyPulseMod(loader.Module):
             raise ValueError("trailing compressed data")
         return out
 
-    def _sanitize_bp_interval(self, value: Any) -> int:
-        try:
-            v = int(value)
-        except Exception:
-            v = 30
-        if v < self._bp_interval_min:
-            v = self._bp_interval_min
-        if v > self._bp_interval_max:
-            v = self._bp_interval_max
-        return v
-
     def _safe_int(self, value: Any, default: int) -> int:
         try:
             return int(value)
@@ -609,436 +536,6 @@ class GoyPulseMod(loader.Module):
             return -1
         return 0
 
-    def _upd_pubkey(self) -> str:
-        return str(self.get("gpupd_pubkey", self._upd_default_pubkey) or "").strip()
-
-    def _upd_manifest_url_resolved(self) -> str:
-        return str(self.get("gpupd_manifest_url", self._upd_manifest_url) or "").strip()
-
-    def _upd_canonical_manifest(self, manifest: dict) -> bytes:
-        payload = {
-            "module": str(manifest.get("module", self._module_file_name)),
-            "version": str(manifest.get("version", "")),
-            "module_url": str(manifest.get("module_url", manifest.get("url", self._upd_module_url))),
-            "sha256": str(manifest.get("sha256", "")).lower(),
-            "mandatory": bool(manifest.get("mandatory", False)),
-            "min_version": str(manifest.get("min_version", "")),
-            "ts": int(manifest.get("ts", 0) or 0),
-        }
-        return (json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
-
-    def _verify_update_manifest_signature(self, manifest: dict) -> Tuple[bool, str]:
-        if not isinstance(manifest, dict):
-            return False, "manifest type invalid"
-        if not (CRYPTO_READY and ed25519):
-            return False, "ed25519 unavailable"
-        sig_b64 = str(manifest.get("signature", "") or "").strip()
-        pub_b64 = self._upd_pubkey()
-        if not sig_b64:
-            return False, "signature missing"
-        if not pub_b64:
-            return False, "pubkey missing"
-        try:
-            sig = self._b64d(sig_b64, 512)
-            pub = self._b64d(pub_b64, 128)
-            if len(pub) != 32:
-                return False, "pubkey length invalid"
-            key = ed25519.Ed25519PublicKey.from_public_bytes(pub)
-            key.verify(sig, self._upd_canonical_manifest(manifest))
-            return True, ""
-        except InvalidSignature:
-            return False, "signature invalid"
-        except Exception as e:
-            return False, f"signature check failed: {e}"
-
-    def _validate_update_manifest(self, manifest: dict) -> Tuple[bool, str, dict]:
-        sig_ok, sig_err = self._verify_update_manifest_signature(manifest)
-        if not sig_ok:
-            return False, sig_err, {}
-        version = str(manifest.get("version", "") or "").strip()
-        sha256_hex = str(manifest.get("sha256", "") or "").strip().lower()
-        module = str(manifest.get("module", self._module_file_name) or "").strip()
-        module_url = str(manifest.get("module_url", manifest.get("url", self._upd_module_url)) or "").strip()
-        mandatory = bool(manifest.get("mandatory", False))
-        min_version = str(manifest.get("min_version", "") or "").strip()
-        note = str(manifest.get("note", manifest.get("notes", "")) or "").strip()
-        ts_val = int(manifest.get("ts", 0) or 0)
-        if not version:
-            return False, "version missing", {}
-        if not re.fullmatch(r"[a-f0-9]{64}", sha256_hex):
-            return False, "sha256 invalid", {}
-        if module not in {self._module_file_name, os.path.basename(self._module_file_path())}:
-            return False, "module mismatch", {}
-        try:
-            parsed = urllib.parse.urlparse(module_url)
-        except Exception:
-            return False, "module_url parse failed", {}
-        if parsed.scheme != "https" or parsed.netloc not in {"raw.githubusercontent.com", "github.com"}:
-            return False, "module_url rejected", {}
-        out = {
-            "version": version,
-            "sha256": sha256_hex,
-            "module": module,
-            "module_url": module_url,
-            "mandatory": mandatory,
-            "min_version": min_version,
-            "note": note,
-            "ts": ts_val,
-            "signature": str(manifest.get("signature", "") or ""),
-        }
-        return True, "", out
-
-    def _http_get_bytes(self, url: str, max_len: int = 1024 * 1024) -> bytes:
-        req = urllib.request.Request(url, headers={"User-Agent": "GoyPulseV9-UpdateClient"})
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            data = resp.read(max_len + 1)
-        if len(data) > max_len:
-            raise ValueError("remote payload too large")
-        return data
-
-    async def _fetch_remote_bytes(self, url: str, max_len: int = 1024 * 1024) -> bytes:
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self._http_get_bytes, url, max_len)
-
-    async def _fetch_remote_json(self, url: str, max_len: int = 256 * 1024) -> dict:
-        raw = await self._fetch_remote_bytes(url, max_len=max_len)
-        data = json.loads(raw.decode("utf-8"))
-        if not isinstance(data, dict):
-            raise ValueError("manifest is not an object")
-        return data
-
-    def _update_offer_allowed(self, version: str, mandatory: bool, manual: bool = False) -> bool:
-        if not version:
-            return False
-        if manual:
-            return True
-        postpone_until = int(self.get("gpupd_postpone_until", 0) or 0)
-        if postpone_until > int(time.time()):
-            return False
-        if not mandatory and str(self.get("gpupd_skip_ver", "") or "").strip() == version:
-            return False
-        k = f"{version}:{int(mandatory)}"
-        if k in self._prompted_updates:
-            return False
-        self._prompted_updates.add(k)
-        return True
-
-    def _restricted_reason(self) -> str:
-        if self._tamper_mode:
-            return "tamper-detected"
-        mandatory_ver = str(self.get("gpupd_mandatory_ver", "") or "").strip()
-        if self._upd_mandatory_active or (mandatory_ver and self._cmp_ver(mandatory_ver, self._module_version) > 0):
-            return "mandatory-update"
-        return ""
-
-    def _is_restricted_mode(self) -> bool:
-        return bool(self._restricted_reason())
-
-    async def _log_restricted_once(self):
-        now = time.time()
-        if now < self._restricted_log_after:
-            return
-        self._restricted_log_after = now + 1800
-        await self._log(self.strings("upd_lock").format(reason=self._restricted_reason()), cat="err")
-
-    def _sync_verified_hash(self, sha256_hex: str):
-        self.set("gpupd_verified_sha256", sha256_hex)
-        self.set("gp_selfcheck_sha256", sha256_hex)
-        self.set("gp_tamper_mode", False)
-
-    async def _startup_self_check(self):
-        try:
-            fp = self._module_file_path()
-            if not os.path.isfile(fp):
-                self._tamper_mode = False
-                return
-            local_hash = await asyncio.get_event_loop().run_in_executor(None, self._sha256_file, fp)
-            verified_hash = str(self.get("gpupd_verified_sha256", "") or "").strip().lower()
-            baseline_hash = str(self.get("gp_selfcheck_sha256", "") or "").strip().lower()
-            ref_hash = verified_hash or baseline_hash
-            if not ref_hash:
-                self.set("gp_selfcheck_sha256", local_hash)
-                self._tamper_mode = False
-                return
-            if not hmac.compare_digest(local_hash, ref_hash):
-                self._tamper_mode = True
-                self.set("gp_tamper_mode", True)
-                self.set("gp_tamper_ts", int(time.time()))
-                await self._log(f"<b>[SELF CHECK]</b> mismatch: <code>{local_hash}</code> != <code>{ref_hash}</code>", cat="err")
-                return
-            self._tamper_mode = False
-            self.set("gp_tamper_mode", False)
-            self.set("gp_selfcheck_sha256", local_hash)
-        except (FileNotFoundError, OSError):
-            self._tamper_mode = False
-        except Exception as e:
-            self._tamper_mode = True
-            self.set("gp_tamper_mode", True)
-            await self._log(f"<b>[SELF CHECK ERR]</b> <code>{e}</code>", cat="err")
-
-    async def _show_update_offer(self, manifest: dict, ctx: Any = None):
-        ver = str(manifest.get("version", "") or "")
-        mandatory = bool(manifest.get("mandatory", False))
-        note = utils.escape_html(str(manifest.get("note", "") or "")[:300])
-        note_line = f"📝 <b>Примечание:</b> <code>{note}</code>" if note else "📝 <b>Примечание:</b> <code>нет</code>"
-        text = self.strings("upd_offer").format(
-            cur=self._module_version,
-            new=ver,
-            mandatory="yes" if mandatory else "no",
-            note=note_line,
-        )
-        buttons = [
-            [{"text": "Обновить", "callback": self._cb_update_apply}],
-            [{"text": "Отложить", "callback": self._cb_update_postpone, "args": (ver,)}],
-        ]
-        if not mandatory:
-            buttons[1].append({"text": "Пропустить", "callback": self._cb_update_skip, "args": (ver,)})
-        if getattr(self, "inline", None) and hasattr(self.inline, "form"):
-            target = ctx
-            if target is None:
-                target = await self._c.send_message(self._my_id, "📡 Найдено обновление GoyPulse V9")
-            try:
-                await self.inline.form(text=text, message=target, reply_markup=buttons)
-                return
-            except Exception:
-                pass
-        fallback = text + "\n\n<code>.gpupdate apply</code> | <code>.gpupdate status</code>"
-        if ctx is None:
-            await self._c.send_message(self._my_id, fallback)
-        else:
-            await self._ans(ctx, fallback)
-
-    async def _upd_loop(self):
-        try:
-            last_chk = 0
-            while True:
-                interval = self.config["upd_int"]
-                now = time.time()
-                if interval > 0 and now - last_chk >= interval * 3600:
-                    await self._check_updates(manual=False, ctx=None, offer=True)
-                    last_chk = now
-                await asyncio.sleep(600)
-        except asyncio.CancelledError:
-            pass
-        except Exception:
-            pass
-
-    async def _check_updates(self, manual: bool = False, ctx: Any = None, offer: bool = True) -> dict:
-        state = {
-            "checked_at": int(time.time()),
-            "ok": False,
-            "available": False,
-            "mandatory": False,
-            "remote": "",
-            "error": "",
-        }
-        try:
-            manifest_url = self._upd_manifest_url_resolved()
-            if not manifest_url:
-                raise ValueError("manifest_url is empty")
-            manifest = await self._fetch_remote_json(manifest_url, max_len=256 * 1024)
-            valid, err, normalized = self._validate_update_manifest(manifest)
-            if not valid:
-                state["error"] = err
-                self._upd_last_state = state
-                return state
-            remote_ver = normalized["version"]
-            mandatory = bool(normalized.get("mandatory", False))
-            min_version = str(normalized.get("min_version", "") or "")
-            if min_version and self._cmp_ver(self._module_version, min_version) < 0:
-                mandatory = True
-            available = self._cmp_ver(remote_ver, self._module_version) > 0
-            state.update({
-                "ok": True,
-                "available": available,
-                "mandatory": mandatory,
-                "remote": remote_ver,
-                "error": "",
-            })
-            self._upd_last_state = state
-            if available:
-                normalized["mandatory"] = mandatory
-                self._upd_pending_manifest = normalized
-                self._upd_mandatory_active = mandatory
-                if mandatory:
-                    self.set("gpupd_mandatory_ver", remote_ver)
-                if offer and self._update_offer_allowed(remote_ver, mandatory, manual=manual):
-                    await self._show_update_offer(normalized, ctx=ctx)
-            else:
-                self._upd_pending_manifest = {}
-                self._upd_mandatory_active = False
-                self.set("gpupd_mandatory_ver", "")
-            return state
-        except Exception as e:
-            state["error"] = str(e)
-            self._upd_last_state = state
-            return state
-
-    async def _apply_update(self, manifest: Optional[dict] = None) -> Tuple[bool, str, dict]:
-        target = manifest or self._upd_pending_manifest
-        valid, err, normalized = self._validate_update_manifest(target)
-        if not valid:
-            return False, self.strings("upd_fail").format(utils.escape_html(err)), {}
-        try:
-            self.set("gpupd_verified_ver", normalized["version"])
-            self.set("gpupd_skip_ver", "")
-            self.set("gpupd_postpone_until", 0)
-            self.set("gpupd_mandatory_ver", "")
-            self._upd_pending_manifest = {}
-            self._upd_mandatory_active = False
-            self._tamper_mode = False
-            return True, "verified", normalized
-        except Exception as e:
-            return False, self.strings("upd_fail").format(utils.escape_html(str(e))), {}
-
-    async def _format_update_status(self) -> str:
-        st = self._upd_last_state or {}
-        checked_ts = int(st.get("checked_at", 0) or 0)
-        checked = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(checked_ts)) if checked_ts else "never"
-        postpone_until = int(self.get("gpupd_postpone_until", 0) or 0)
-        postpone = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(postpone_until)) if postpone_until > int(time.time()) else "-"
-        last_inst_ver = str(self.get("gpupd_last_installed_ver", "") or "-")
-        last_inst_ts = int(self.get("gpupd_last_installed_ts", 0) or 0)
-        last_inst = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(last_inst_ts)) if last_inst_ts else "-"
-        skip_ver = str(self.get("gpupd_skip_ver", "") or "-")
-        restricted = self._restricted_reason() or "off"
-        return (
-            "🛰️ <b>Update status</b> | <code>GoyPulse V9 by goy(@goymods)</code>\n"
-            f"├ Version: <code>{self._module_version}</code>\n"
-            f"├ Last check: <code>{checked}</code>\n"
-            f"├ Available: <code>{'yes' if st.get('available') else 'no'}</code>\n"
-            f"├ Remote: <code>{st.get('remote') or '-'}</code>\n"
-            f"├ Mandatory: <code>{'yes' if (self._upd_mandatory_active or st.get('mandatory')) else 'no'}</code>\n"
-            f"├ Restricted: <code>{restricted}</code>\n"
-            f"├ Postpone until: <code>{postpone}</code>\n"
-            f"├ Last installed: <code>{utils.escape_html(last_inst_ver)}</code>\n"
-            f"├ Installed at: <code>{last_inst}</code>\n"
-            f"├ Skip version: <code>{utils.escape_html(skip_ver)}</code>\n"
-            f"└ Last error: <code>{utils.escape_html(st.get('error') or '-')}</code>"
-        )
-
-    async def _cb_update_apply(self, call: Any):
-        if hasattr(call, "edit"):
-            await call.edit("⏳ <b>Применяю обновление...</b>")
-
-        ok, msg, manifest = await self._apply_update()
-        if ok:
-            await self._install_from_url(manifest)
-        else:
-            await self._respond(call, msg)
-
-    async def _cb_update_postpone(self, call: Any, version: str):
-        until = int(time.time()) + 6 * 3600
-        self.set("gpupd_postpone_until", until)
-        ts = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(until))
-        await self._respond(call, self.strings("upd_postpone").format(ts))
-
-    async def _cb_update_skip(self, call: Any, version: str):
-        self.set("gpupd_skip_ver", str(version))
-        await self._respond(call, self.strings("upd_skip").format(utils.escape_html(str(version))))
-
-    async def _cb_subscribe_yes(self, call: Any):
-        self.set("sub_prompt_done", True)
-        self.set("sub_prompt_answer", "yes")
-        try:
-            await self._c(JoinChannelRequest(self._sub_channel))
-            await self._respond(call, self.strings("sub_yes"))
-        except Exception as e:
-            await self._respond(call, self.strings("sub_fail").format(utils.escape_html(str(e))))
-
-    async def _install_from_url(self, manifest: dict):
-        try:
-            if not isinstance(manifest, dict):
-                raise ValueError("manifest missing")
-            url = str(manifest.get("module_url", "") or "").strip()
-            expected_sha = str(manifest.get("sha256", "") or "").strip().lower()
-            version = str(manifest.get("version", "") or "").strip()
-            if not url:
-                raise ValueError("module_url missing")
-            doc = (await self._fetch_remote_bytes(url, max_len=1024 * 1024)).decode("utf-8")
-            actual_sha = self._sha256_bytes(doc.encode("utf-8")).lower()
-            if expected_sha and not hmac.compare_digest(actual_sha, expected_sha):
-                raise ValueError("sha256 mismatch")
-            lm = self.lookup("loader") or self.lookup("Loader")
-            if not lm:
-                raise RuntimeError("loader module not found")
-            if not hasattr(lm, "allmodules"):
-                raise RuntimeError("loader allmodules unavailable")
-
-            current_class = self.__class__.__name__
-            current_name = str(getattr(self, "name", "") or "").strip()
-            current_source = str(getattr(self, "__source__", "") or "")
-            previous_sha = self._sha256_bytes(current_source.encode("utf-8")).lower() if current_source else ""
-
-            import ast
-            import uuid
-            from importlib.machinery import ModuleSpec
-
-            try:
-                node = ast.parse(doc)
-                uid = next(
-                    n.name
-                    for n in node.body
-                    if isinstance(n, ast.ClassDef)
-                    and any(
-                        isinstance(base, ast.Attribute)
-                        and getattr(base.value, "id", None) == "Module"
-                        or isinstance(base, ast.Name)
-                        and base.id == "Module"
-                        for base in n.bases
-                    )
-                )
-            except Exception:
-                uid = "__extmod_" + str(uuid.uuid4())
-
-            module_name = f"heroku.modules.{uid}"
-            spec = ModuleSpec(
-                module_name,
-                loader.StringLoader(doc, f"<external {module_name}>"),
-                origin=f"<external {module_name}>",
-            )
-
-            instance = await lm.allmodules.register_module(
-                spec,
-                module_name,
-                url,
-                save_fs=True,
-            )
-            lm.allmodules.send_config_one(instance)
-            await lm.allmodules.send_ready_one(
-                instance,
-                no_self_unload=True,
-                from_dlmod=False,
-            )
-
-            reloaded = self.lookup(current_class) or (self.lookup(current_name) if current_name else False)
-            if not reloaded:
-                raise RuntimeError("updated module instance not found after register_module")
-
-            loaded_source = str(getattr(reloaded, "__source__", "") or "")
-            loaded_sha = self._sha256_bytes(loaded_source.encode("utf-8")).lower() if loaded_source else ""
-            if loaded_sha and not hmac.compare_digest(loaded_sha, actual_sha):
-                raise RuntimeError("loaded module sha256 mismatch")
-            if previous_sha and hmac.compare_digest(previous_sha, actual_sha) and reloaded is self:
-                raise RuntimeError("loader kept the previous module instance")
-
-            if getattr(lm, "fully_loaded", False) and callable(getattr(lm, "update_modules_in_db", None)):
-                lm.update_modules_in_db()
-
-            self.set("gpupd_last_installed_ver", version or self._module_version)
-            self.set("gpupd_last_installed_ts", int(time.time()))
-            await self._log(
-                f"Module updated to <code>{utils.escape_html(version or 'unknown')}</code>\n"
-                f"SHA256: <code>{actual_sha}</code>",
-                cat="lrn",
-            )
-        except Exception as e:
-            await self._log(f"<b>[FETCH ERR]</b> <code>{e}</code>", cat="err")
-
-    async def _cb_subscribe_no(self, call: Any):
-        self.set("sub_prompt_done", True)
-        self.set("sub_prompt_answer", "no")
-        await self._respond(call, self.strings("sub_no"))
 
     def _crypto_ready(self) -> bool:
         return bool(CRYPTO_READY and x25519 and HKDF and ChaCha20Poly1305)
@@ -1080,41 +577,6 @@ class GoyPulseMod(loader.Module):
         self.set("gpb2_priv", self._kp_priv)
         self.set("gpb2_pub", self._kp_pub)
         return True
-
-    def _load_trust_keys(self) -> Dict[str, str]:
-        raw = self.get("gpb2_trust", {}) or {}
-        out: Dict[str, str] = {}
-        if not isinstance(raw, dict):
-            return out
-        for uid_raw, pub_b64 in raw.items():
-            try:
-                uid = str(int(uid_raw))
-                pb = self._b64d(pub_b64, 64)
-                if len(pb) != 32:
-                    continue
-                x25519.X25519PublicKey.from_public_bytes(pb)
-                out[uid] = self._b64e(pb)
-            except Exception:
-                continue
-        return out
-
-    def _save_trust_keys(self, d: Dict[str, str]):
-        self.set("gpb2_trust", d)
-
-    def _register_trust_key(self, uid: int, pub_b64: str) -> bool:
-        try:
-            if uid <= 0 or not self._crypto_ready():
-                return False
-            pb = self._b64d(pub_b64, 64)
-            if len(pb) != 32:
-                return False
-            x25519.X25519PublicKey.from_public_bytes(pb)
-            td = self._load_trust_keys()
-            td[str(uid)] = self._b64e(pb)
-            self._save_trust_keys(td)
-            return True
-        except Exception:
-            return False
 
     def _key_fingerprint(self, pub_b64: str) -> str:
         try:
@@ -1542,17 +1004,12 @@ class GoyPulseMod(loader.Module):
     async def _start_bg_tasks(self):
         await self._stop_bg_tasks()
         self._stop_event = asyncio.Event()
-        if not self._bp_lock:
-            self._bp_lock = asyncio.Lock()
-        if not self._pending_restore_lock:
-            self._pending_restore_lock = asyncio.Lock()
         self._sv_task = self._c.loop.create_task(self._sv_loop())
-        self._bp_task = self._c.loop.create_task(self._bp_loop())
 
     async def _stop_bg_tasks(self):
         if self._stop_event:
             self._stop_event.set()
-        tasks = [t for t in (self._sv_task, self._bp_task) if t and not t.done()]
+        tasks = [t for t in (self._sv_task,) if t and not t.done()]
         for t in tasks:
             t.cancel()
         for t in tasks:
@@ -1561,105 +1018,7 @@ class GoyPulseMod(loader.Module):
             except BaseException:
                 pass
         self._sv_task = None
-        self._bp_task = None
         self._stop_event = None
-
-    def _known_backup_cids(self) -> List[int]:
-        seen = {int(cid) for cid in self._chs.keys()}
-        for q in (
-            "SELECT DISTINCT cid FROM chats",
-            "SELECT DISTINCT cid FROM tokens",
-            "SELECT DISTINCT cid FROM markov",
-            "SELECT DISTINCT cid FROM ign",
-        ):
-            rows = self._sql(q, fetch=True) or []
-            for row in rows:
-                try:
-                    seen.add(int(row[0]))
-                except Exception:
-                    continue
-        return sorted(seen)
-
-    def _backup_store_dir(self) -> str:
-        try:
-            base = os.path.dirname(self._module_file_path()) or os.getcwd()
-        except Exception:
-            base = os.getcwd()
-        path = os.path.join(base, "goypulse_backups")
-        os.makedirs(path, exist_ok=True)
-        return path
-
-    def _prune_backup_store(self):
-        try:
-            root = self._backup_store_dir()
-            files = []
-            for name in os.listdir(root):
-                if name.endswith(".gpb2"):
-                    full = os.path.join(root, name)
-                    try:
-                        files.append((os.path.getmtime(full), full))
-                    except OSError:
-                        continue
-            files.sort(reverse=True)
-            for _, full in files[self._backup_keep_limit:]:
-                try:
-                    os.remove(full)
-                except OSError:
-                    pass
-        except Exception:
-            pass
-
-    def _chat_backup_data(self, cid: int) -> dict:
-        st = self._chs.get(cid)
-        if st:
-            return {
-                "tfq": {str(k): int(v) for k, v in dict(st.tfq).items()},
-                "mkv": {"|".join(k): {str(n): int(c) for n, c in dict(v).items()} for k, v in st.mkv.items()},
-                "mkv3": {"|".join(k): {str(n): int(c) for n, c in dict(v).items()} for k, v in st.mkv3.items()},
-                "mkv4": {"|".join(k): {str(n): int(c) for n, c in dict(v).items()} for k, v in st.mkv4.items()},
-                "ign": [int(uid) for uid in st.ign],
-                "last_mid": int(st.last_mid),
-                "parsed_cnt": int(st.parsed_cnt),
-                "w_cnt": int(st.w_cnt),
-            }
-        tfq_rows = self._sql("SELECT tk, cnt FROM tokens WHERE cid=?", (cid,), fetch=True) or []
-        ign_rows = self._sql("SELECT uid FROM ign WHERE cid=?", (cid,), fetch=True) or []
-        return {
-            "tfq": {str(t): int(c or 0) for t, c in tfq_rows},
-            "mkv": {str(k): {str(n): int(c) for n, c in v.items()} for k, v in self._get_full_mkv(cid, 2).items()},
-            "mkv3": {str(k): {str(n): int(c) for n, c in v.items()} for k, v in self._get_full_mkv(cid, 3).items()},
-            "mkv4": {str(k): {str(n): int(c) for n, c in v.items()} for k, v in self._get_full_mkv(cid, 4).items()},
-            "ign": [int(uid) for uid, in ign_rows],
-            "last_mid": 0,
-            "parsed_cnt": 0,
-            "w_cnt": 0,
-        }
-
-    def _collect_backup_dataset(self, target_cids: Optional[List[int]] = None) -> Tuple[dict, int, int, int]:
-        all_cids = self._known_backup_cids()
-        known = set(all_cids)
-        if target_cids is None:
-            selected = all_cids
-        else:
-            selected = []
-            seen = set()
-            for cid in target_cids:
-                if cid in seen:
-                    continue
-                seen.add(cid)
-                if cid in known:
-                    selected.append(cid)
-        data = {}
-        total_words = 0
-        total_links = 0
-        for cid in selected:
-            dat = self._chat_backup_data(cid)
-            data[str(cid)] = dat
-            total_words += sum(v for v in dat.get("tfq", {}).values() if isinstance(v, int))
-            total_links += sum(len(x) for x in dat.get("mkv", {}).values())
-            total_links += sum(len(x) for x in dat.get("mkv3", {}).values())
-            total_links += sum(len(x) for x in dat.get("mkv4", {}).values())
-        return data, len(selected), total_words, total_links
 
     async def _send_payload_file(self, dest: int, fname: str, caption: str) -> int:
         last_err = None
@@ -1704,81 +1063,6 @@ class GoyPulseMod(loader.Module):
                 if self._c:
                     self._c.loop.create_task(self._log(f"<b>[SV LOOP ERR]</b> <code>{e}</code>", cat="err"))
 
-    async def _bp_up(
-        self,
-        m: Message = None,
-        manual: bool = False,
-        target_cids: Optional[List[int]] = None,
-        recipient_ids: Optional[List[int]] = None,
-        out_chat: Optional[int] = None,
-    ):
-        fname = ""
-        try:
-            if not self._crypto_ready():
-                if manual and m:
-                    await self._ans(m, self.strings("bp_no_crypto"))
-                return
-            if not self._bp_lock:
-                self._bp_lock = asyncio.Lock()
-            async with self._bp_lock:
-                data, total_chats, total_words, total_links = self._collect_backup_dataset(target_cids)
-                if not data:
-                    if manual and m:
-                        await self._ans(m, "❌ Нет данных для выбранных чатов.")
-                    return
-                payload = self._obf(data, recipient_ids=recipient_ids, strict_recipients=bool(recipient_ids))
-                if not payload:
-                    if manual and m:
-                        await self._ans(m, "❌ Не удалось сформировать зашифрованный бэкап.")
-                    return
-                reason = "Manual" if manual else "Auto"
-                caption = (
-                    f"💾 <b>GoyPulse Backup ({reason})</b>\n"
-                    f"├ 📁 Чатов: <code>{total_chats}</code>\n"
-                    f"├ 🧠 Слов: <code>{total_words}</code>\n"
-                    f"└ 🔗 Связей: <code>{total_links}</code>\n\n"
-                    f"Формат: <code>GPB2 (AEAD)</code>"
-                )
-                root = self._backup_store_dir()
-                suffix = "manual" if manual else "auto"
-                fname = os.path.join(root, f"gp_backup_{time.strftime('%Y%m%d_%H%M%S')}_{suffix}.gpb2")
-                with open(fname, "w", encoding="utf-8") as f:
-                    f.write(payload)
-                self._prune_backup_store()
-                dst = out_chat if out_chat is not None else await self._get_log()
-                msg_id = await self._send_payload_file(dst, fname, caption)
-                if manual and m:
-                    await self._ans(m, self.strings("bp_up").format(os.path.basename(fname)))
-                if self._c:
-                    self._c.loop.create_task(self._log(
-                        f"Бэкап сохранён: <code>{utils.escape_html(fname)}</code>\n"
-                        f"Отправка: <code>{'ok' if msg_id else 'unknown'}</code>\n"
-                        f"Чатов: <code>{total_chats}</code>",
-                        cat="bkp",
-                    ))
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
-            if manual and m:
-                await self._ans(m, self.strings("bp_err").format(e))
-            if self._c:
-                self._c.loop.create_task(self._log(f"<b>[BKP ERR]</b> {e}", cat="err"))
-
-    async def _bp_loop(self):
-        while True:
-            try:
-                interval = self._sanitize_bp_interval(self.config.get("bp_int", 30))
-                if await self._wait_or_stop(interval * 60):
-                    return
-                if int(self.config.get("bp_on", 1)):
-                    await self._bp_up()
-            except asyncio.CancelledError:
-                return
-            except Exception as e:
-                if self._c:
-                    self._c.loop.create_task(self._log(f"<b>[BKP LOOP ERR]</b> <code>{e}</code>", cat="err"))
-                if await self._wait_or_stop(60):
-                    return
     def _sv(self):
         try:
             c = {k: v for k, v in self._chs.items() if v.on}
@@ -1802,42 +1086,49 @@ class GoyPulseMod(loader.Module):
                         setattr(st, p, self.config[d])
         except Exception: pass
     async def _get_log(self):
-        if self._log_ch: return self._log_ch
+        if self._log_ch:
+            return self._log_ch
         self._log_ch = self.get("log_ch", 0)
         if self._log_ch:
-            try:
-                await self._c.get_entity(self._log_ch)
-                return self._log_ch
-            except Exception:
-                self._log_ch = 0
-                self.set("log_ch", 0)
-        
-                                     
+            return self._log_ch
+
         try:
             async for dialog in self._c.iter_dialogs():
-                if dialog.is_channel and dialog.title == "GoyPulse Logs":
+                if dialog.is_channel and (dialog.title or "").lower() == "heroku-logs":
                     self._log_ch = dialog.id
                     self.set("log_ch", self._log_ch)
-                    return self._log_ch
-        except Exception: pass
-
-                                 
-        try:
-            r = await self._c(CreateChannelRequest(title="GoyPulse Logs", about="GoyPulse V9 by goy(@goymods) | Stealth & Activity Logs", megagroup=False))
-            self._log_ch = r.chats[0].id
-            self.set("log_ch", self._log_ch)
-            return self._log_ch
+                    break
         except Exception:
+            pass
+
+        if not self._log_ch:
             self._log_ch = self._my_id
             return self._my_id
 
+        try:
+            if not self.get("log_topic_id", 0) and hasattr(utils, "asset_forum_topic"):
+                topic = await utils.asset_forum_topic(
+                    self._c,
+                    self._log_ch,
+                    "GoyPulse",
+                    "Логи GoyPulse"
+                )
+                topic_id = int(getattr(topic, "id", 0) or 0)
+                if topic_id:
+                    self.set("log_topic_id", topic_id)
+        except Exception:
+            pass
+
+        return self._log_ch
+
     async def _log(self, text: str, cat: str = "err"):
-        cmap = {"err": "log_err", "stl": "log_stl", "bkp": "log_bkp", "lrn": "log_lrn", "ans": "log_ans"}
+
+        cmap = {"err": "log_err", "stl": "log_stl", "lrn": "log_lrn", "ans": "log_ans"}
         if not self.config[cmap.get(cat, "log_err")]: return
         
-        icons = {"err": "❌", "stl": "🕵️", "bkp": "💾", "lrn": "🧠", "ans": "💬"}
-        labels = {"err": "ERROR", "stl": "STEALTH", "bkp": "BACKUP", "lrn": "SYSTEM", "ans": "ANSWER"}
-        icon = icons.get(cat, "📝")
+        icons = {"err": "<tg-emoji emoji-id=5253864872780769235>❗️</tg-emoji>", "stl": "<tg-emoji emoji-id=5255813619702049821>✅</tg-emoji>", "lrn": "<tg-emoji emoji-id=5256250435055920155>1️⃣</tg-emoji>", "ans": "<tg-emoji emoji-id=5253590213917158323>💬</tg-emoji>"}
+        labels = {"err": "ERROR", "stl": "STEALTH", "lrn": "SYSTEM", "ans": "ANSWER"}
+        icon = icons.get(cat, "<tg-emoji emoji-id=5256230583717079814>📝</tg-emoji>")
         label = labels.get(cat, "LOG")
         ts = f"<code>[{time.strftime('%H:%M:%S')}]</code>"
         
@@ -1853,10 +1144,10 @@ class GoyPulseMod(loader.Module):
                     self._last_lrn_log_mid = 0
             
             try:
-                msg = await self._c.send_message(l_ch, formatted)
+                msg = await self._c.send_message(l_ch, formatted, reply_to=int(self.get("log_topic_id", 0) or None))
             except ValueError:
                 ent = await self._c.get_entity(l_ch)
-                msg = await self._c.send_message(ent, formatted)
+                msg = await self._c.send_message(ent, formatted, reply_to=int(self.get("log_topic_id", 0) or None))
             
             if cat == "lrn":
                 self._last_lrn_log_mid = msg.id
@@ -2475,156 +1766,6 @@ class GoyPulseMod(loader.Module):
                 pass
         await self._ans(ctx, text)
 
-    async def _restore_dataset(self, d: dict) -> Tuple[int, int, int, int, List[int]]:
-        cnt_words = 0
-        cnt_links = 0
-        cnt_ign = 0
-        cids = []
-        self._sql("BEGIN")
-        try:
-            for cid_s, dat in d.items():
-                cid = int(cid_s)
-                cids.append(cid)
-                self._sql("DELETE FROM tokens WHERE cid=?", (cid,), commit=False)
-                self._sql("DELETE FROM markov WHERE cid=?", (cid,), commit=False)
-                self._sql("DELETE FROM ign WHERE cid=?", (cid,), commit=False)
-                for tk, c in dat.get("tfq", {}).items():
-                    self._sql("INSERT INTO tokens (cid, tk, cnt) VALUES (?, ?, ?)", (cid, tk, int(c)), commit=False)
-                    cnt_words += int(c)
-                for d_lvl, key in ((2, "mkv"), (3, "mkv3"), (4, "mkv4")):
-                    for pref, nxts in dat.get(key, {}).items():
-                        for nxt, c in nxts.items():
-                            self._sql("INSERT INTO markov (cid, d, pref, nxt, cnt) VALUES (?, ?, ?, ?, ?)", (cid, d_lvl, pref, nxt, int(c)), commit=False)
-                            cnt_links += 1
-                for uid in dat.get("ign", []):
-                    self._sql("INSERT INTO ign (cid, uid) VALUES (?, ?)", (cid, int(uid)), commit=False)
-                    cnt_ign += 1
-            self._sql("COMMIT")
-        except Exception:
-            self._sql("ROLLBACK")
-            raise
-        for cid_s, dat in d.items():
-            cid = int(cid_s)
-            st = self._chs[cid]
-            st.cid = cid
-            st.msgs.clear()
-            st.rec.clear()
-            st.mds.clear()
-            st.tfq.clear()
-            st.mkv.clear()
-            st.mkv3.clear()
-            st.mkv4.clear()
-            st.md_cnt.clear()
-            st.my_msgs.clear()
-            st.my_outs.clear()
-            st.usr_cd.clear()
-            st.ign.clear()
-            st.tfq.update({str(k): int(v) for k, v in dat.get("tfq", {}).items()})
-            for pref, nxts in dat.get("mkv", {}).items():
-                p = tuple(pref.split("|"))
-                st.mkv[p].update({str(k): int(v) for k, v in nxts.items()})
-            for pref, nxts in dat.get("mkv3", {}).items():
-                p = tuple(pref.split("|"))
-                st.mkv3[p].update({str(k): int(v) for k, v in nxts.items()})
-            for pref, nxts in dat.get("mkv4", {}).items():
-                p = tuple(pref.split("|"))
-                st.mkv4[p].update({str(k): int(v) for k, v in nxts.items()})
-            st.ign.update({int(x) for x in dat.get("ign", [])})
-            st.last_mid = int(dat.get("last_mid", 0))
-            st.parsed_cnt = int(dat.get("parsed_cnt", 0))
-            st.w_cnt = int(dat.get("w_cnt", sum(st.tfq.values())))
-        return len(d), cnt_words, cnt_links, cnt_ign, cids
-
-    async def _restore_from_payload(self, ctx: Any, payload: str):
-        await self._respond(ctx, self.strings("bp_chk"))
-        d = self._deobf(payload)
-        if not d:
-            await self._respond(ctx, "❌ Неверный формат бэкапа или ключ недоступен.")
-            return
-        if not self._vld_bkp(d):
-            await self._respond(ctx, "❌ Бэкап отклонен валидацией структуры.")
-            return
-        await self._respond(ctx, self.strings("bp_vld").format(chats=len(d)))
-        await self._respond(ctx, self.strings("bp_run"))
-        cnt_chats, cnt_words, cnt_links, cnt_ign, cids = await self._restore_dataset(d)
-        lines = []
-        for cid in cids[:25]:
-            try:
-                ent = await self._c.get_entity(cid)
-                title = utils.escape_html(getattr(ent, "title", getattr(ent, "username", str(cid))))
-            except Exception:
-                title = str(cid)
-            lines.append(f"├ <b>{title}</b> (<code>{cid}</code>)")
-        chat_list = "\n".join(lines) if lines else "├ <code>no chat metadata</code>"
-        await self._respond(ctx, self.strings("bp_dn").format(chats=cnt_chats, words=cnt_words, links=cnt_links, ign=cnt_ign, chat_list=chat_list))
-
-    async def _format_backup_status(self) -> str:
-        enabled = bool(int(self.config.get("bp_on", 1)))
-        interval = self._sanitize_bp_interval(self.config.get("bp_int", 30))
-        mode = "включена" if enabled else "выключена"
-        crypto = "доступно" if self._crypto_ready() else "недоступно"
-        return (
-            f"💾 <b>Статус бэкапов</b> | <code>GoyPulse V9 by goy(@goymods)</code>\n"
-            f"├ Состояние: <code>{mode}</code>\n"
-            f"├ Интервал: <code>{interval} мин</code>\n"
-            f"├ Формат: <code>GPB2 (AEAD)</code>\n"
-            f"└ Криптография: <code>{crypto}</code>"
-        )
-
-    async def _show_backup_help(self, m: Message):
-        text = self.strings("bp_help")
-        if getattr(self, "inline", None) and hasattr(self.inline, "form"):
-            buttons = [[{"text": "Backup all", "callback": self._cb_backup_all}], [{"text": "Status", "callback": self._cb_backup_status}], [{"text": "Keycard me", "callback": self._cb_backup_keycard_me}]]
-            if getattr(m, "is_group", False):
-                buttons.insert(1, [{"text": "Backup here", "callback": self._cb_backup_here}])
-            try:
-                await self.inline.form(text=text, message=m, reply_markup=buttons)
-                return
-            except Exception:
-                pass
-        await self._ans(m, text)
-
-    async def _cb_backup_all(self, call: Any):
-        await self._respond(call, "⚙️ Запуск бэкапа всех чатов...")
-        await self._bp_up(manual=False)
-        await self._respond(call, "✅ Бэкап запущен. Файл отправлен в лог-чат.")
-
-    async def _cb_backup_here(self, call: Any):
-        chat_id = getattr(getattr(call, "message", None), "chat_id", None)
-        if chat_id is None:
-            chat_id = getattr(call, "chat_id", None)
-        if chat_id is None:
-            await self._respond(call, "❌ Не удалось определить чат.")
-            return
-        await self._respond(call, "⚙️ Запуск бэкапа текущего чата...")
-        await self._bp_up(manual=False, target_cids=[int(chat_id)])
-        await self._respond(call, "✅ Бэкап запущен. Файл отправлен в лог-чат.")
-
-    async def _cb_backup_status(self, call: Any):
-        await self._respond(call, await self._format_backup_status())
-
-    async def _cb_backup_keycard_me(self, call: Any):
-        await self._respond(call, "⚙️ Подготовка keycard...")
-        me_chat = await self._get_log()
-        await self._send_keycard(me_chat)
-        await self._respond(call, "✅ Keycard отправлен в лог-чат.")
-
-    async def _cb_restore_confirm(self, call: Any, token: str):
-        job = self._pending_restore.pop(token, None)
-        if not job:
-            await self._respond(call, "❌ Сессия подтверждения истекла.")
-            return
-        rep = await self._c.get_messages(job["chat_id"], ids=job["reply_id"])
-        payload = await self._extract_payload_from_message(rep, ("GPB2_", "GPB_"))
-        if not payload:
-            await self._respond(call, "❌ Не найдено содержимое бэкапа.")
-            return
-        await self._restore_from_payload(call, payload)
-
-    async def _cb_restore_cancel(self, call: Any, token: str):
-        self._pending_restore.pop(token, None)
-        await self._respond(call, self.strings("bp_restore_cancel"))
-
     async def _apply_chat_timeouts(self):
         now = time.time()
         changed = False
@@ -2835,38 +1976,6 @@ class GoyPulseMod(loader.Module):
         except Exception as e: await self._ans(m, f"❌ Ошибка: {e}")
 
     @loader.command(ru_doc="[check|apply|status] | Проверка и применение GitHub-обновлений")
-    async def gpupdatecmd(self, m: Message):
-        try:
-            args = utils.get_args_raw(m).strip().lower()
-            if not args or args in {"check", "c"}:
-                st = await self._check_updates(manual=True, ctx=m, offer=True)
-                if not st.get("ok"):
-                    return await self._ans(m, self.strings("upd_fail").format(utils.escape_html(st.get("error") or "unknown")))
-                if not st.get("available"):
-                    return await self._ans(m, self.strings("upd_none"))
-                return await self._ans(m, f"🛰️ Обновление <code>{utils.escape_html(st.get('remote') or '-')}</code> найдено. Предложение отправлено inline.")
-            if args in {"status", "st", "s"}:
-                return await self._ans(m, await self._format_update_status())
-            if args in {"apply", "a", "now", "update"}:
-                if not self._upd_pending_manifest:
-                    st = await self._check_updates(manual=True, ctx=None, offer=False)
-                    if not st.get("ok"):
-                        return await self._ans(m, self.strings("upd_fail").format(utils.escape_html(st.get("error") or "unknown")))
-                    if not st.get("available"):
-                        return await self._ans(m, self.strings("upd_none"))
-                
-                ok, msg, manifest = await self._apply_update()
-                if ok:
-                    await self._install_from_url(manifest)
-                    await self._ans(m, "✅ Попытка обновления завершена. Проверь логи.")
-                else:
-                    await self._ans(m, msg)
-                return
-            return await self._ans(m, "❌ Использование: <code>.gpupdate [check|apply|status]</code>")
-        except Exception as e:
-            await self._ans(m, f"❌ Ошибка: {e}")
-
-    @loader.command(ru_doc="| Диагностика пути модуля")
     async def gppathcmd(self, m: Message):
         await self._ans(m, f"📂 Путь модуля: <code>{__file__}</code>\nВерсия: <code>{self._module_version}</code>")
 
@@ -3027,8 +2136,7 @@ class GoyPulseMod(loader.Module):
             }
             glob_map = {
                 "bpon": ("bp_on", 0, 1, False),
-                "bpint": ("bp_int", self._bp_interval_min, self._bp_interval_max, False),
-                "react": ("react_ch", 0, 100, False),
+                                "react": ("react_ch", 0, 100, False),
                 "logerr": ("log_err", 0, 1, True),
                 "logstl": ("log_stl", 0, 1, True),
                 "logbkp": ("log_bkp", 0, 1, True),
@@ -3044,8 +2152,6 @@ class GoyPulseMod(loader.Module):
                         return await self._ans(m, "❌ Для этого параметра значение должно быть целым числом.")
                     val = max(mn, min(v, mx))
                 else: val = v
-                if key == "bp_int":
-                    val = self._sanitize_bp_interval(val)
                 self.config[key] = bool(val) if as_bool else int(val)
                 await self._ans(m, self.strings("set").format(p, val), log=True)
                 return
@@ -3071,103 +2177,6 @@ class GoyPulseMod(loader.Module):
             await self._ans(m, f"❌ Ошибка: {e}")
 
     @loader.command(ru_doc="[all|here|chat...] | Подсистема резервных копий")
-    async def gpbackupcmd(self, m: Message):
-        try:
-            args_raw = utils.get_args_raw(m).strip()
-            if not args_raw:
-                return await self._show_backup_help(m)
-            a = [x for x in re.split(r"[\s,]+", args_raw) if x]
-            mode = a[0].lower()
-            if mode in {"status", "st", "s"}:
-                return await self._ans(m, await self._format_backup_status())
-            if mode == "trust":
-                if len(a) == 1 and getattr(m, "is_reply", False):
-                    rep = await m.get_reply_message()
-                    payload = await self._extract_payload_from_message(rep, ("GPK2_PRIV_", "GPK2_"))
-                    if payload:
-                        if payload.startswith("GPK2_PRIV_"):
-                            if self._parse_private_keycard_payload(payload):
-                                return await self._ans(m, "✅ <b>Приватный ключ успешно восстановлен!</b>\nТеперь вы можете восстанавливать старые бэкапы.")
-                            return await self._ans(m, "❌ <b>Ошибка:</b> Не удалось импортировать приватный ключ.")
-                        uid = self._parse_keycard_payload(payload)
-                        if uid:
-                            return await self._ans(m, self.strings("bp_trust_imported").format(uid))
-                        return await self._ans(m, "❌ Не удалось импортировать keycard.")
-                    uid = int(getattr(rep, "sender_id", 0) or 0)
-                    if uid <= 0:
-                        return await self._ans(m, "❌ Не удалось определить пользователя для trust.")
-                    await self._send_keycard(uid)
-                    return await self._ans(m, self.strings("bp_trust_sent").format(uid))
-                if len(a) < 2:
-                    return await self._ans(m, self.strings("bp_dummy_guide"))
-                uid = await self._resolve_user_target(a[1])
-                await self._send_keycard(uid)
-                return await self._ans(m, self.strings("bp_trust_sent").format(uid))
-            if mode == "share":
-                if len(a) < 3:
-                    return await self._ans(m, self.strings("bp_dummy_guide"))
-                uid = await self._resolve_user_target(a[1])
-                trusted = self._load_trust_keys()
-                if str(uid) not in trusted:
-                    return await self._ans(m, self.strings("bp_trust_missing").format(uid))
-                targets = a[2:]
-                if len(targets) == 1 and targets[0].lower() == "all":
-                    cids = None
-                else:
-                    cids = [await self._resolve_chat_target(t, current=m.chat_id if getattr(m, "is_group", False) else None, require_group=True) for t in targets]
-                await self._ans(m, "⚙️ Формирование шифрованного бэкапа для передачи...")
-                await self._bp_up(m, manual=True, target_cids=cids, recipient_ids=[uid], out_chat=uid)
-                return
-            if mode == "all":
-                cids = None
-            else:
-                cids = [await self._resolve_chat_target(t, current=m.chat_id if getattr(m, "is_group", False) else None, require_group=True) for t in a]
-            await self._ans(m, "⚙️ Формирование бэкапа...")
-            await self._bp_up(m, manual=True, target_cids=cids)
-        except Exception as e:
-            await self._ans(m, f"❌ Ошибка бэкапа: {e}")
-
-    @loader.command(ru_doc="| Статус системы бэкапов")
-    async def gpbackupscmd(self, m: Message):
-        try:
-            await self._ans(m, await self._format_backup_status())
-        except Exception as e:
-            await self._ans(m, f"❌ Ошибка: {e}")
-
-    @loader.command(ru_doc="[--force] | Восстановить данные из реплая на бэкап")
-    async def gprestorecmd(self, m: Message):
-        try:
-            if not getattr(m, "is_reply", False):
-                return await self._ans(m, "❌ Команда используется реплаем на файл/текст GPB2 или GPB.")
-            rep = await m.get_reply_message()
-            payload = await self._extract_payload_from_message(rep, ("GPB2_", "GPB_"))
-            if not payload:
-                return await self._ans(m, "❌ Не найден payload бэкапа в реплае.")
-            args = utils.get_args_raw(m).lower()
-            if "--force" in args or "-f" in args:
-                return await self._restore_from_payload(m, payload)
-            token = os.urandom(8).hex()
-            self._pending_restore[token] = {"chat_id": int(rep.chat_id), "reply_id": int(rep.id), "ts": int(time.time())}
-            if getattr(self, "inline", None) and hasattr(self.inline, "form"):
-                try:
-                    await self.inline.form(
-                        text=f"{self.strings('bp_restore_force')}\n\nПодтвердить восстановление?",
-                        message=m,
-                        reply_markup=[
-                            [
-                                {"text": "Подтвердить", "callback": self._cb_restore_confirm, "args": (token,)},
-                                {"text": "Отмена", "callback": self._cb_restore_cancel, "args": (token,)},
-                            ]
-                        ],
-                    )
-                    return
-                except Exception:
-                    pass
-            await self._ans(m, "⚠️ Для подтверждения без inline используй <code>.gprestore --force</code>.")
-        except Exception as e:
-            await self._ans(m, f"❌ Ошибка: {e}")
-
-    @loader.command(ru_doc="<чат/here> <команда> | Скрытый режим")
     async def gphcmd(self, m: Message):
         try:
             if self._is_restricted_mode():
@@ -3181,7 +2190,7 @@ class GoyPulseMod(loader.Module):
                 return await self._ans(m, self.strings("h_gph"))
             cmd_name = cmd_parts[0].lower().lstrip(".")
             args_str = cmd_full[len(cmd_parts[0]):].strip()
-            allowed = {"gpstat", "gpinfo", "gpulse", "gpset", "gpmute", "gpignore", "gpref", "gpupdate"}
+            allowed = {"gpstat", "gpinfo", "gpulse", "gpset", "gpmute", "gpignore", "gpref"}
             if cmd_name not in allowed:
                 return await self._ans(m, "❌ Команда недоступна в .gph.")
             tgt_id = await self._resolve_chat_target(target_str, current=m.chat_id, require_group=False)
@@ -3246,9 +2255,9 @@ class GoyPulseMod(loader.Module):
                 me_id = 0
             if getattr(self, "inline", None) and hasattr(self.inline, "form"):
                 try:
-                    anchor = await client.send_message(me_id or "me", "📡 GoyPulse V9 установлен")
+                    anchor = await client.send_message(me_id or "me", "📡 GoyPulse установлен")
                     await self.inline.form(
-                        text=self.strings("sub_offer"),
+                        text="<b>GoyPulse</b>",
                         message=anchor,
                         reply_markup=[
                             [
@@ -3260,7 +2269,7 @@ class GoyPulseMod(loader.Module):
                     return
                 except Exception:
                     pass
-            text = self.strings("sub_offer") + "\n\n<code>.gpupdate status</code>"
+            text = "<b>GoyPulse</b>"
             await client.send_message(me_id or "me", text)
         except Exception:
             pass
@@ -3272,40 +2281,24 @@ class GoyPulseMod(loader.Module):
             self.set("gp_current_version", self._module_version)
             self._sql_lock = threading.Lock()
             self._db_conn = sqlite3.connect(self._db_path, check_same_thread=False)
-            self.config["bp_int"] = self._sanitize_bp_interval(self.config.get("bp_int", 30))
             self._init_db()
             self._migrate()
             self._ld()
-            self._ld_br()
-            self._ensure_kp()
             self._tamper_mode = bool(self.get("gp_tamper_mode", False))
-            mandatory_ver = str(self.get("gpupd_mandatory_ver", "") or "").strip()
-            self._upd_mandatory_active = bool(mandatory_ver and self._cmp_ver(mandatory_ver, self._module_version) > 0)
-            await self._startup_self_check()
             await self._start_bg_tasks()
-            self._upd_task = self._c.loop.create_task(self._upd_loop())
-            await self._log("GoyPulse V9 by goy(@goymods) запущен", cat="lrn")
-            try:
-                log_ch = await self._get_log()
-                if log_ch:
-                    priv_kc = self._build_private_keycard_payload()
-                    msg = await self._c.send_message(log_ch, f"🔑 <b>GoyPulse Private Keycard</b>\nСохраните это сообщение. Если вы потеряете БД, импортируйте этот ключ командой <code>.gpbackup trust</code> (реплаем на это сообщение), чтобы восстановить старые бэкапы.\n\n<code>{priv_kc}</code>")
-                    await self._c.pin_message(log_ch, msg, notify=False)
-            except Exception:
-                pass
+            await self._log("GoyPulse by goy(@goymods) запущен", cat="lrn")
         except Exception as e:
             if self._c:
                 self._c.loop.create_task(self._log(f"<b>[CRITICAL START ERR]</b> <code>{e}</code>", cat="err"))
 
     async def on_unload(self):
         try:
-            if self._upd_task and not self._upd_task.done():
-                self._upd_task.cancel()
+            if None and not None.done():
+                None.cancel()
                 try:
-                    await self._upd_task
+                    await None
                 except BaseException:
                     pass
-            self._upd_task = None
             await self._stop_bg_tasks()
             try:
                 await asyncio.get_event_loop().run_in_executor(None, self._sv_br)
