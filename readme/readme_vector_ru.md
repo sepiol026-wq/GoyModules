@@ -2,13 +2,13 @@
 
 [Главная](../README.md) · [Каталог](./readme_ru.md) · [English](./readme_vector_en.md)
 
-## Vector 3.2.0
+## Vector 3.2.1
 
 Поиск, коллекции и установка модулей в Hotaru. [Канал @GoyMods](https://t.me/GoyMods).
 
 ### Установка
 
-Сначала обнови Hotaru до [версии с поддержкой SDK-пакетов и подтверждений](https://github.com/HotaruProject/Hotaru/commit/2cb833c2ce10683cf8d8e41062c7d42a8e9d871c) или новее. Затем отправь команду в Telegram.
+Сначала обнови Hotaru до [версии с поддержкой SDK-пакетов и подтверждений](https://github.com/HotaruProject/Hotaru/commit/6dfe2052e991f5a96bcf7567db41370d5c491e5e) или новее. Затем отправь команду в Telegram.
 
 ```
 .ld https://raw.githubusercontent.com/sepiol026-wq/GoyModules/main/vector.hmod
@@ -36,3 +36,5 @@
 Для модуля, установленного через Vector, выбери «Удалить модуль» в карточке и подтверди удаление. Настройки сохранятся.
 
 Поддерживаются SDK-пакеты и исходники Hotaru в формате `.hmod`. Файлы Heroku `.py` требуют Heroku.
+
+При запуске `.vecupdate -f` Vector редактирует сообщение без баннера. Если Hotaru запросит подтверждение, проверь права и выбери действие.

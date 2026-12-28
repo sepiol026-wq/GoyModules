@@ -2,13 +2,13 @@
 
 [Home](../README.md) · [Catalog](./readme_en.md) · [Русский](./readme_vector_ru.md)
 
-## Vector 3.2.0
+## Vector 3.2.1
 
 Search the catalog, browse collections and install Hotaru modules. [Telegram channel @GoyMods](https://t.me/GoyMods).
 
 ### Installation
 
-Update Hotaru to the [SDK package and approval update](https://github.com/HotaruProject/Hotaru/commit/2cb833c2ce10683cf8d8e41062c7d42a8e9d871c) or newer, then send this command in Telegram.
+Update Hotaru to the [SDK package and approval update](https://github.com/HotaruProject/Hotaru/commit/6dfe2052e991f5a96bcf7567db41370d5c491e5e) or newer, then send this command in Telegram.
 
 ```
 .ld https://raw.githubusercontent.com/sepiol026-wq/GoyModules/main/vector.hmod
@@ -36,3 +36,5 @@ Choose Install on the module card. Hotaru shows the requested permissions. When 
 To remove a module installed through Vector, choose Remove module on its card and confirm. Your settings are preserved.
 
 Both SDK packages and Hotaru source files in `.hmod` format are supported. Heroku `.py` files require Heroku.
+
+With `.vecupdate -f`, Vector edits the command message without a banner. If Hotaru requests confirmation, review the permissions and approve or cancel.
