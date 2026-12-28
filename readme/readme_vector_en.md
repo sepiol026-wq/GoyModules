@@ -2,17 +2,23 @@
 
 [Home](../README.md) · [Catalog](./readme_en.md) · [Русский](./readme_vector_ru.md)
 
-## Vector 3.1.0
+## Vector 3.2.0
 
 Search the catalog, browse collections and install Hotaru modules. [Telegram channel @GoyMods](https://t.me/GoyMods).
 
 ### Installation
 
-Update Hotaru to the [SDK package and approval update](https://github.com/HotaruProject/Hotaru/commit/4bca290885e9313bb50ef83177468f9d48607456) or newer, then send this command in Telegram.
+Update Hotaru to the [SDK package and approval update](https://github.com/HotaruProject/Hotaru/commit/2cb833c2ce10683cf8d8e41062c7d42a8e9d871c) or newer, then send this command in Telegram.
 
 ```
 .ld https://raw.githubusercontent.com/sepiol026-wq/GoyModules/main/vector.hmod
 ```
+
+### Collections
+
+`.vecdl <link or slug>` downloads up to 100 Hotaru modules concurrently. Review the permissions across pages. One approval covers the whole batch. Declining starts no modules. Vector lists failed activations and keeps successful installations.
+
+On the website, choose a Hotaru collection and select Install all. For direct downloads, use `.ld <https-url> <https-url>` in Hotaru. Check the Vector setting `max_batch` if you previously set a lower limit.
 
 ### Commands
 
