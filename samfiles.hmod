@@ -1,0 +1,490 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+HOTARU = {
+    "id": "samfiles",
+    "author": "@GoyMods",
+    "name": "SamFiles",
+    "version": "1.2.1",
+    "commands": ["sam", "samget", "samdel"],
+    "capabilities": ["net", "files", "assets", "state", "shell"],
+    "lexicon": {
+        "ru": {
+            "name": "SamFiles",
+            "description": "\u041e\u0431\u043c\u0435\u043d \u0444\u0430\u0439\u043b\u0430\u043c\u0438 \u0447\u0435\u0440\u0435\u0437 nakrutkin.bond. \u0424\u0430\u0439\u043b \u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d \u0432\u0441\u0435\u043c, \u0443 \u043a\u043e\u0433\u043e \u0435\u0441\u0442\u044c \u0441\u0441\u044b\u043b\u043a\u0430",
+            "commands": {
+                "sam": {
+                    "description": "[1h|1d|7d|30d] [once] \u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0438\u0437 \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u044f \u0438\u043b\u0438 \u043e\u0442\u0432\u0435\u0442\u0430. \u041f\u043e \u0443\u043c\u043e\u043b\u0447\u0430\u043d\u0438\u044e \u0431\u0435\u0441\u0441\u0440\u043e\u0447\u043d\u043e"
+                },
+                "samget": {
+                    "description": "[\u0441\u0441\u044b\u043b\u043a\u0430 \u0438\u043b\u0438 ID] \u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u0444\u0430\u0439\u043b \u0432 \u0447\u0430\u0442. \u0420\u0430\u0437\u043e\u0432\u0430\u044f \u0441\u0441\u044b\u043b\u043a\u0430 \u0441\u0433\u043e\u0440\u0438\u0442"
+                },
+                "samdel": {
+                    "description": "[\u0441\u0441\u044b\u043b\u043a\u0430 \u0438\u043b\u0438 ID] \u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0441\u0432\u043e\u0439 \u0444\u0430\u0439\u043b. \u041c\u043e\u0436\u043d\u043e \u043e\u0442\u0432\u0435\u0442\u043e\u043c \u043d\u0430 \u0441\u0441\u044b\u043b\u043a\u0443"
+                },
+            },
+        },
+        "en": {
+            "name": "SamFiles",
+            "description": "Share files via nakrutkin.bond",
+            "commands": {
+                "sam": {
+                    "description": "[1h|1d|7d|30d] [once] Upload the attached or replied file"
+                },
+                "samget": {"description": "[link or ID] Download a file to this chat"},
+                "samdel": {"description": "[link or ID] Delete your upload"},
+            },
+        },
+    },
+}
+
+import asyncio
+import base64
+import fcntl
+import os
+import time
+import hashlib
+import json
+import re
+import secrets
+from contextlib import asynccontextmanager, contextmanager
+from html import escape
+from pathlib import Path
+from urllib.parse import quote
+
+BASE = "https://nakrutkin.bond"
+MIB = 1024 * 1024
+LIMIT = 64 * MIB
+EXPIRY = {
+    "1h": (3600, "1 \u0447\u0430\u0441"),
+    "1d": (86400, "1 \u0434\u0435\u043d\u044c"),
+    "7d": (604800, "7 \u0434\u043d\u0435\u0439"),
+    "30d": (2592000, "30 \u0434\u043d\u0435\u0439"),
+}
+BINARY = "application/octet-stream"
+FILE_ID = re.compile(r"[a-zA-Z0-9]{1,64}")
+LINK = re.compile(r"https://nakrutkin\.bond/(?:f|raw)/([a-zA-Z0-9]{1,64})(?=[/?#\s<]|$)")
+
+
+class FileError(Exception):
+    pass
+
+
+def _emoji(document, symbol):
+    return f'<tg-emoji emoji-id="{document}">{symbol}</tg-emoji>'
+
+
+DL = _emoji("6019248093835302806", "\u2601\ufe0f")
+UL = _emoji("6019348961142248861", "\u2601\ufe0f")
+OK = _emoji("6019175208240289774", "\u2705")
+ERR = _emoji("5807692706507399432", "\u2716\ufe0f")
+
+
+def _size(n):
+    for unit in ("\u0411", "\u041a\u0438\u0411", "\u041c\u0438\u0411", "\u0413\u0438\u0411"):
+        if n < 1024 or unit == "\u0413\u0438\u0411":
+            return f"{n:.1f}".removesuffix(".0") + " " + unit
+        n /= 1024
+
+
+async def _show(ctx, text):
+    await ctx.respond(text, parse_mode="HTML", rich=False, output="edit")
+
+
+class Progress:
+    def __init__(self, ctx, name):
+        self.ctx = ctx
+        self.name = escape(name)
+        self.start = time.monotonic()
+        self.last = None
+
+    def elapsed(self):
+        return f"{time.monotonic() - self.start:.1f} \u0441"
+
+    async def show(self, icon, title, done=0, total=0):
+        now = time.monotonic()
+        if self.last is not None and now - self.last < 2:
+            return
+        self.last = now
+        text = f"{icon} <b>{title}</b> \xb7 {self.elapsed()}\n<code>{self.name}</code>"
+        if total:
+            bars = done * 10 // total
+            bar = "\u2588" * bars + "\u2591" * (10 - bars)
+            text += f"\n<code>{bar}</code>  {_size(done)} / {_size(total)}"
+        try:
+            await _show(self.ctx, text)
+        except (RuntimeError, OSError, PermissionError, ValueError):
+            pass
+
+
+def _space(needed):
+    stat = os.statvfs(".")
+    if stat.f_bavail * stat.f_frsize < needed + LIMIT:
+        raise FileError(f"\u041d\u0435\u0434\u043e\u0441\u0442\u0430\u0442\u043e\u0447\u043d\u043e \u043c\u0435\u0441\u0442\u0430. \u041d\u0443\u0436\u043d\u043e {_size(needed)} \u0438 \u0435\u0449\u0451 64 \u041c\u0438\u0411 \u0432 \u0437\u0430\u043f\u0430\u0441\u0435")
+
+
+@contextmanager
+def _workspace():
+    fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise FileError("\u0423\u0436\u0435 \u0438\u0434\u0451\u0442 \u043f\u0435\u0440\u0435\u0434\u0430\u0447\u0430. \u0414\u043e\u0436\u0434\u0438\u0441\u044c \u0435\u0451 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0438\u044f")
+        for path in Path(".").iterdir():
+            if re.fullmatch(r"sam-[0-9a-f]{32}\.bin", path.name) and path.is_file():
+                path.unlink(missing_ok=True)
+        yield
+    finally:
+        os.close(fd)
+
+
+@asynccontextmanager
+async def _transfer(ctx):
+    try:
+        yield
+    except FileError as exc:
+        error = str(exc)
+    except PermissionError:
+        error = "\u041f\u0440\u043e\u0432\u0435\u0440\u044c \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043d\u0438\u044f SamFiles, \u0432\u043a\u043b\u044e\u0447\u0430\u044f shell"
+    except (KeyError, ValueError, TypeError):
+        error = "\u041d\u0435\u0432\u0435\u0440\u043d\u044b\u0435 \u0434\u0430\u043d\u043d\u044b\u0435 \u0444\u0430\u0439\u043b\u0430 \u0438\u043b\u0438 \u043e\u0442\u0432\u0435\u0442 \u0441\u0435\u0440\u0432\u0438\u0441\u0430"
+    except (RuntimeError, OSError):
+        error = "\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043f\u0435\u0440\u0435\u0434\u0430\u0442\u044c \u0444\u0430\u0439\u043b. \u041f\u0440\u043e\u0432\u0435\u0440\u044c \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u0438 \u0441\u0432\u043e\u0431\u043e\u0434\u043d\u043e\u0435 \u043c\u0435\u0441\u0442\u043e"
+    else:
+        return
+    await _show(ctx, f"{ERR} <b>SamFiles</b>\n{escape(error)}")
+
+
+@contextmanager
+def _temporary():
+    path = Path("sam-" + secrets.token_hex(16) + ".bin")
+    try:
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def _check(response):
+    status = response["status"]
+    if not 200 <= status < 300:
+        errors = {
+            403: "\u041d\u0435\u0442 \u0434\u043e\u0441\u0442\u0443\u043f\u0430 \u043a \u0444\u0430\u0439\u043b\u0443",
+            404: "\u0424\u0430\u0439\u043b \u0443\u0434\u0430\u043b\u0451\u043d \u0438\u043b\u0438 \u0441\u0441\u044b\u043b\u043a\u0430 \u0443\u0441\u0442\u0430\u0440\u0435\u043b\u0430",
+            413: "\u0424\u0430\u0439\u043b \u0441\u043b\u0438\u0448\u043a\u043e\u043c \u0431\u043e\u043b\u044c\u0448\u043e\u0439",
+            429: "\u0421\u043b\u0438\u0448\u043a\u043e\u043c \u043c\u043d\u043e\u0433\u043e \u0437\u0430\u043f\u0440\u043e\u0441\u043e\u0432, \u043f\u043e\u043f\u0440\u043e\u0431\u0443\u0439 \u043f\u043e\u0437\u0436\u0435",
+        }
+        raise FileError(errors.get(status, f"\u0421\u0435\u0440\u0432\u0438\u0441 \u043e\u0442\u0432\u0435\u0442\u0438\u043b HTTP {int(status)}"))
+    if response.get("truncated"):
+        raise FileError("\u0421\u0435\u0440\u0432\u0438\u0441 \u0432\u0435\u0440\u043d\u0443\u043b \u0441\u043b\u0438\u0448\u043a\u043e\u043c \u0431\u043e\u043b\u044c\u0448\u043e\u0439 \u043e\u0442\u0432\u0435\u0442")
+
+
+async def _api(ctx, method, path, **options):
+    response = await ctx.cap(
+        "net",
+        {
+            "url": BASE + "/api/" + path,
+            "method": method,
+            "timeout": 180,
+            "max_bytes": MIB,
+            **options,
+        },
+    )
+    _check(response)
+    data = json.loads(response["body"])
+    if not isinstance(data, dict) or data.get("error"):
+        raise FileError("\u0421\u0435\u0440\u0432\u0438\u0441 \u043d\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043b \u0437\u0430\u043f\u0440\u043e\u0441")
+    return data
+
+
+def _id(data):
+    fid = data.get("id")
+    if not isinstance(fid, str) or not FILE_ID.fullmatch(fid):
+        raise FileError("\u0421\u0435\u0440\u0432\u0438\u0441 \u043d\u0435 \u0432\u0435\u0440\u043d\u0443\u043b ID \u0444\u0430\u0439\u043b\u0430")
+    return fid
+
+
+async def _target(ctx, invocation):
+    text = invocation.raw_args.strip()
+    if FILE_ID.fullmatch(text):
+        return text
+    if not text:
+        text = await ctx.reply_text() or ""
+    matches = set(LINK.findall(text))
+    if len(matches) > 1:
+        raise FileError("\u0412 \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0438 \u043d\u0435\u0441\u043a\u043e\u043b\u044c\u043a\u043e \u0444\u0430\u0439\u043b\u043e\u0432, \u0443\u043a\u0430\u0436\u0438 \u043e\u0434\u0438\u043d ID")
+    if not matches:
+        raise FileError("\u0423\u043a\u0430\u0436\u0438 ID \u0438\u043b\u0438 \u043e\u0442\u0432\u0435\u0442\u044c \u043d\u0430 \u0441\u0441\u044b\u043b\u043a\u0443 \u0441 nakrutkin.bond")
+    return matches.pop()
+
+
+def _name(value):
+    name = re.sub(r"[\\/\x00-\x1f\x7f]", "_", value or "").strip(" .")
+    return name.encode()[:240].decode(errors="ignore") or "file.bin"
+
+
+def _mime(value):
+    return value if re.fullmatch(r"[\w.+-]+/[\w.+-]+", value or "", flags=re.ASCII) else BINARY
+
+
+async def _source(ctx):
+    attachment = ctx.attachment
+    mid = ctx.message_id
+    reply = {}
+    if not attachment:
+        reply = await ctx.reply() or {}
+        mid = reply.get("id") or reply.get("message_id")
+        attachment = ctx.reply_attachment
+    elif getattr(attachment, "kind", "") == "document":
+        reply = await ctx.cap("fetch", {"op": "message", "peer": ctx.chat_id, "id": mid}) or {}
+    media = reply.get("media") or {}
+    document = media.get("document") or reply.get("document") or {}
+    kind = getattr(attachment, "kind", "")
+    for label in ("video_note", "voice", "animation"):
+        if reply.get(label) or media.get(label):
+            kind = label
+            field = reply.get(label) or media.get(label)
+            if not document and isinstance(field, dict):
+                document = field
+            break
+    if not attachment and (media.get("photo") or reply.get("photo")):
+        return mid, "photo.jpg", "image/jpeg", None, "photo"
+    for attr in document.get("attributes") or []:
+        if not isinstance(attr, dict):
+            continue
+        if attr.get("round_message") or attr.get("roundMessage"):
+            kind = "video_note"
+        elif attr.get("voice"):
+            kind = "voice"
+        elif str(attr.get("_", "")).lower().endswith("attributeanimated") and kind != "video_note":
+            kind = "animation"
+        elif str(attr.get("_", "")).lower().endswith("attributesticker"):
+            kind = "sticker"
+            break
+    if not mid or not (attachment or document):
+        raise FileError("\u041e\u0442\u0432\u0435\u0442\u044c \u043d\u0430 \u0444\u0430\u0439\u043b, \u0444\u043e\u0442\u043e, \u0432\u0438\u0434\u0435\u043e \u0438\u043b\u0438 \u0430\u0443\u0434\u0438\u043e")
+    name = getattr(attachment, "file_name", None) or document.get("file_name")
+    for attr in document.get("attributes") or []:
+        if isinstance(attr, dict) and not name:
+            name = attr.get("file_name")
+    mime = getattr(attachment, "mime_type", None) or document.get("mime_type")
+    if not mime and getattr(attachment, "kind", "") == "photo":
+        mime = "image/jpeg"
+    ext = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "audio/ogg": "ogg",
+        "audio/mpeg": "mp3",
+        "video/mp4": "mp4",
+        "image/webp": "webp",
+    }.get(mime, "bin")
+    return mid, _name(name or "file." + ext), _mime(mime), getattr(attachment, "size", None) or document.get("size") or document.get("file_size"), kind
+
+
+async def _convert(ctx, path, kind, name, mime, progress):
+    with path.open("rb") as stream:
+        head = stream.read(12)
+    gif = head[:6] in (b"GIF87a", b"GIF89a")
+    if kind == "voice":
+        ext, mime = "mp3", "audio/mpeg"
+        args = "-map 0:a:0 -vn -c:a libmp3lame -b:a 128k -f mp3"
+    elif kind == "video_note":
+        ext, mime = "mp4", "video/mp4"
+        args = "-map 0:v:0 -map 0:a:0? -c copy -f mp4"
+    elif kind == "animation" or (kind != "sticker" and (mime == "image/gif" or name.lower().endswith(".gif"))):
+        ext, mime = "gif", "image/gif"
+        args = "-an -vf 'fps=15,scale=min(640\\,iw):-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=bayer' -loop 0 -f gif"
+    else:
+        return name, mime
+    name = _name(Path(name).stem).encode()[:230].decode(errors="ignore") + "." + ext
+    if ext == "gif" and gif:
+        return name, mime
+    await progress.show(UL, "\u041f\u0440\u0435\u043e\u0431\u0440\u0430\u0437\u0443\u044e \u0432 " + ext.upper())
+    stat = os.statvfs(".")
+    budget = min(512 * MIB, stat.f_bavail * stat.f_frsize - LIMIT)
+    if budget < 1024:
+        raise FileError("\u041d\u0435\u0434\u043e\u0441\u0442\u0430\u0442\u043e\u0447\u043d\u043e \u043c\u0435\u0441\u0442\u0430 \u0434\u043b\u044f \u043a\u043e\u043d\u0432\u0435\u0440\u0442\u0430\u0446\u0438\u0438")
+    with _temporary() as out:
+        command = (
+            f"export PATH=/opt/hotaru-media:/usr/bin:/bin && ulimit -f {budget // 1024} && exec ffmpeg -nostdin -v error -xerror -n "
+            f"-protocol_whitelist file -format_whitelist mov,ogg,matroska,webm,mp3,gif,aac "
+            f"-threads 2 -filter_threads 1 -i {path} -map_metadata -1 {args} {out}"
+        )
+        result = await ctx.cap("shell", {"command": command, "timeout": 180})
+        if result.get("returncode") == 127:
+            raise FileError("FFmpeg \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d")
+        if result.get("returncode") != 0 or not out.is_file() or not out.stat().st_size:
+            raise FileError("\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043e\u0437\u0434\u0430\u0442\u044c " + ext.upper() + ". \u041f\u0440\u043e\u0432\u0435\u0440\u044c \u0444\u043e\u0440\u043c\u0430\u0442 \u0438 \u0441\u0432\u043e\u0431\u043e\u0434\u043d\u043e\u0435 \u043c\u0435\u0441\u0442\u043e")
+        with out.open("rb") as stream:
+            signature = stream.read(12)
+        if not {"gif": signature[:6] in (b"GIF87a", b"GIF89a"), "mp4": signature[4:8] == b"ftyp", "mp3": signature.startswith((b"ID3", b"\xff"))}[ext]:
+            raise FileError("FFmpeg \u0432\u0435\u0440\u043d\u0443\u043b \u043d\u0435\u0432\u0435\u0440\u043d\u044b\u0439 \u0444\u043e\u0440\u043c\u0430\u0442")
+        out.replace(path)
+    return name, mime
+
+
+async def _upload(ctx, path, name, mime, once, ttl, progress):
+    size = path.stat().st_size
+    if not size:
+        raise FileError("\u0424\u0430\u0439\u043b \u043f\u0443\u0441\u0442\u043e\u0439")
+    if size <= LIMIT:
+        headers = {
+            "X-File-Name": quote(name, safe=""),
+            "X-File-Type": mime,
+            "Content-Type": BINARY,
+        }
+        if once:
+            headers["X-Once"] = "1"
+        if ttl:
+            headers["X-Expires"] = str(ttl)
+        return await _api(ctx, "POST", "upload", headers=headers, body_file=str(path))
+
+    info = {"name": name, "size": size, "mime": mime, "once": once}
+    if ttl:
+        info["expires_s"] = ttl
+    init = await _api(ctx, "POST", "upload/init", json=info)
+    base = "upload/" + _id(init)
+    step = init["chunk_size"]
+    token = init["upload_token"]
+    if type(step) is not int or not 0 < step <= LIMIT or not token:
+        raise FileError("\u0421\u0435\u0440\u0432\u0438\u0441 \u043f\u0440\u0438\u0441\u043b\u0430\u043b \u043d\u0435\u0432\u0435\u0440\u043d\u044b\u0435 \u043f\u0430\u0440\u0430\u043c\u0435\u0442\u0440\u044b \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438")
+    _space(step)
+    headers = {"X-Upload-Token": token, "Content-Type": BINARY}
+    with path.open("rb") as source, _temporary() as part:
+        for index, offset in enumerate(range(0, size, step)):
+            remaining = min(step, size - offset)
+            with part.open("wb") as out:
+                while remaining:
+                    piece = source.read(min(MIB, remaining))
+                    if not piece:
+                        raise FileError("\u0424\u0430\u0439\u043b \u0441\u043a\u0430\u0447\u0430\u043b\u0441\u044f \u043d\u0435 \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e")
+                    out.write(piece)
+                    remaining -= len(piece)
+            for attempt in range(3):
+                try:
+                    result = await _api(
+                        ctx,
+                        "PUT",
+                        f"{base}/chunk/{index}",
+                        body_file=str(part),
+                        headers=headers,
+                    )
+                    if result.get("received") != index:
+                        raise FileError("\u0421\u0435\u0440\u0432\u0438\u0441 \u043d\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043b \u0447\u0430\u0441\u0442\u044c \u0444\u0430\u0439\u043b\u0430")
+                    await progress.show(UL, "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u044e \u043d\u0430 CDN", offset + min(step, size - offset), size)
+                    break
+                except OSError:
+                    if attempt == 2:
+                        raise
+                    await asyncio.sleep(2**attempt)
+    return await _api(ctx, "POST", base + "/complete", headers=headers)
+
+
+async def command_sam(ctx, invocation):
+    async with _transfer(ctx):
+        args = invocation.raw_args.lower().split()
+        times = [arg for arg in args if arg != "once"]
+        if len(times) > 1 or (times and times[0] not in EXPIRY) or args.count("once") > 1:
+            raise FileError("\u041f\u0440\u0438\u043c\u0435\u0440 \u0430\u0440\u0433\u0443\u043c\u0435\u043d\u0442\u043e\u0432 \u2014 1d once\n\u0421\u0440\u043e\u043a\u0438 1h, 1d, 7d, 30d")
+        mid, name, mime, expected, kind = await _source(ctx)
+        once = "once" in args
+        ttl, keep = EXPIRY[times[0]] if times else (0, "\u0431\u0435\u0441\u0441\u0440\u043e\u0447\u043d\u043e")
+        progress = Progress(ctx, name)
+        with _workspace(), _temporary() as path:
+            if type(expected) is not int or expected <= 0:
+                if kind != "photo" and mime != "image/jpeg":
+                    raise FileError("\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0443\u0437\u043d\u0430\u0442\u044c \u0440\u0430\u0437\u043c\u0435\u0440 \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u044f. \u041e\u0442\u043f\u0440\u0430\u0432\u044c \u0435\u0433\u043e \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u043e\u043c")
+                expected = 0
+            _space((expected or LIMIT) + (LIMIT if expected > LIMIT else 0))
+            await progress.show(DL, "\u041f\u043e\u043b\u0443\u0447\u0430\u044e \u0438\u0437 Telegram", 0, expected)
+            await ctx.download_file({"chat_id": ctx.chat_id, "id": mid}, destination=str(path))
+            size = path.stat().st_size
+            if expected and size != expected and mime != "image/jpeg":
+                raise FileError("\u0420\u0430\u0437\u043c\u0435\u0440 \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u044f \u043d\u0435 \u0441\u043e\u0432\u043f\u0430\u043b")
+            name, mime = await _convert(ctx, path, kind, name, mime, progress)
+            progress.name = escape(name)
+            size = path.stat().st_size
+            await progress.show(UL, "\u0417\u0430\u0433\u0440\u0443\u0436\u0430\u044e \u043d\u0430 CDN", 0, size)
+            result = await _upload(ctx, path, name, mime, once, ttl, progress)
+        fid = _id(result)
+        token = result.get("owner_token") or result.get("delete_token")
+        if token:
+            ctx.state.set("owner." + fid, token)
+        if once:
+            keep = "\u0434\u043e \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u0441\u043a\u0430\u0447\u0438\u0432\u0430\u043d\u0438\u044f" + (f", \u043c\u0430\u043a\u0441\u0438\u043c\u0443\u043c {keep}" if ttl else "")
+        text = (
+            f"{OK} <b>\u0417\u0430\u0433\u0440\u0443\u0436\u0435\u043d\u043e</b> \xb7 {_size(size)} \xb7 {progress.elapsed()}\n"
+            f"<code>{escape(name)}</code> \xb7 {keep}\n\n{BASE}/f/{fid}"
+        )
+        if not once:
+            raw = f"{BASE}/raw/{fid}/{quote(_name(result.get('name') or name), safe='')}"
+            text += f'\n<a href="{raw}?dl=1">\u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043d\u0430\u043f\u0440\u044f\u043c\u0443\u044e</a>'
+        if not token:
+            text += "\n\u0421\u0435\u0440\u0432\u0438\u0441 \u043d\u0435 \u0432\u0435\u0440\u043d\u0443\u043b \u043a\u043b\u044e\u0447 \u0443\u0434\u0430\u043b\u0435\u043d\u0438\u044f"
+        await _show(ctx, text)
+
+
+async def _download(ctx, path, info, progress):
+    fid = _id(info)
+    size = info["size"]
+    if type(size) is not int or size <= 0 or size > 4000 * MIB:
+        raise FileError("\u0420\u0430\u0437\u043c\u0435\u0440 \u0444\u0430\u0439\u043b\u0430 \u043d\u0435 \u043f\u043e\u0434\u0445\u043e\u0434\u0438\u0442 \u0434\u043b\u044f Telegram")
+    if info.get("once") and size > LIMIT:
+        raise FileError("\u0420\u0430\u0437\u043e\u0432\u044b\u0439 \u0444\u0430\u0439\u043b \u0431\u043e\u043b\u044c\u0448\u0435 64 \u041c\u0411. \u0421\u043a\u0430\u0447\u0430\u0439 \u0435\u0433\u043e \u043f\u043e \u0441\u0441\u044b\u043b\u043a\u0435 \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435")
+    url = f"{BASE}/raw/{fid}/{quote(info['name'], safe='')}?dl=1"
+    step = size if info.get("once") else 8 * MIB
+    _space(size)
+    await progress.show(DL, "\u0421\u043a\u0430\u0447\u0438\u0432\u0430\u044e \u0441 CDN", 0, size)
+    digest = hashlib.sha256()
+    with path.open("wb") as out:
+        for start in range(0, size, step):
+            end = min(start + step, size)
+            headers = {"Accept-Encoding": "identity"}
+            if size > step:
+                headers["Range"] = f"bytes={start}-{end-1}"
+            response = await ctx.net(
+                url, headers=headers, timeout=180, binary=True, max_bytes=end - start
+            )
+            _check(response)
+            block = base64.b64decode(response["body"], validate=True)
+            if len(block) != end - start or (size > step and response["status"] != 206):
+                raise FileError("\u0424\u0430\u0439\u043b \u0441\u043a\u0430\u0447\u0430\u043b\u0441\u044f \u043d\u0435 \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e")
+            digest.update(block)
+            _space(len(block))
+            out.write(block)
+            await progress.show(DL, "\u0421\u043a\u0430\u0447\u0438\u0432\u0430\u044e \u0441 CDN", end, size)
+    if info.get("sha256") and digest.hexdigest() != info["sha256"]:
+        raise FileError("\u041a\u043e\u043d\u0442\u0440\u043e\u043b\u044c\u043d\u0430\u044f \u0441\u0443\u043c\u043c\u0430 \u0444\u0430\u0439\u043b\u0430 \u043d\u0435 \u0441\u043e\u0432\u043f\u0430\u043b\u0430")
+
+
+async def command_samget(ctx, invocation):
+    async with _transfer(ctx):
+        fid = await _target(ctx, invocation)
+        info = await _api(ctx, "GET", "file/" + fid)
+        if _id(info) != fid:
+            raise FileError("ID \u0444\u0430\u0439\u043b\u0430 \u043d\u0435 \u0441\u043e\u0432\u043f\u0430\u043b")
+        name = _name(info["name"])
+        progress = Progress(ctx, name)
+        with _workspace(), _temporary() as path:
+            await _download(ctx, path, info, progress)
+            await progress.show(UL, "\u041e\u0442\u043f\u0440\u0430\u0432\u043b\u044f\u044e \u0432 Telegram", info["size"], info["size"])
+            await ctx.send_file(
+                str(path),
+                file_name=name,
+                mime_type=_mime(info.get("mime")),
+                output="reply",
+            )
+        await _show(ctx, f"{OK} <b>\u041e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043e</b> \xb7 {_size(info['size'])} \xb7 {progress.elapsed()}\n<code>{escape(name)}</code>")
+
+
+async def command_samdel(ctx, invocation):
+    async with _transfer(ctx):
+        fid = await _target(ctx, invocation)
+        key = ctx.state.get("owner." + fid)
+        if not key:
+            raise FileError(
+                "\u041d\u0435\u0442 \u043a\u043b\u044e\u0447\u0430 \u0443\u0434\u0430\u043b\u0435\u043d\u0438\u044f. \u0423\u0434\u0430\u043b\u0438\u0442\u044c \u043c\u043e\u0436\u043d\u043e \u0442\u043e\u043b\u044c\u043a\u043e \u0441\u0432\u043e\u0438 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u0447\u0435\u0440\u0435\u0437 SamFiles"
+            )
+        result = await _api(ctx, "DELETE", "file/" + fid, headers={"X-Owner-Token": key})
+        if result.get("deleted") is not True:
+            raise FileError("\u0421\u0435\u0440\u0432\u0438\u0441 \u043d\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u043b \u0443\u0434\u0430\u043b\u0435\u043d\u0438\u0435")
+        ctx.state.delete("owner." + fid)
+        await _show(ctx, f"{OK} <b>\u0424\u0430\u0439\u043b \u0443\u0434\u0430\u043b\u0451\u043d</b>\n<code>{fid}</code>")
